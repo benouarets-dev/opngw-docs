@@ -125,6 +125,8 @@ components:
 
 environments:
   production: {}
+  # One preview per pull request with a branch of the database; opngw does not create previews
+  # for applications with buckets yet: until it does, pull requests deploy no preview.
   preview:
     pull_requests: true
     scale_to_zero: { idle: 15m }

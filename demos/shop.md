@@ -9,8 +9,8 @@ tags: [demo, nextjs, sqlite, strata, kv, bucket, queues, workflows, cron, previe
 **Northwind Goods** is a small shop built the way you would build one on opngw: a Next.js
 storefront in a container, the catalogue in SQLite through [Strata](https://strata.opngw.com),
 product images in a bucket, carts in KV, a checkout that puts the order on a queue, a durable
-workflow that fulfils it step by step, and a cron job that writes the daily sales report. Every
-pull request gets a preview with its own database.
+workflow that fulfils it step by step, and a cron job that writes the daily sales report. Its manifest also declares previews per
+pull request, each with a branch of the database.
 
 The code is in [`apps/shop`](https://github.com/benouarets-dev/opngw-demo/tree/main/apps/shop)
 of opngw-demo (MIT). Every excerpt on this page is copied from there.
@@ -50,7 +50,7 @@ flowchart LR
 | Workflow | `fulfilment-workflow`, started from code |
 | Cron trigger | The daily report |
 | Release step | Migrations and seed per environment |
-| Previews | One environment per pull request |
+| [Previews](../developers/previews.md) | One environment per pull request, with a database branch |
 
 The UI comes from the [@opngw/ui](https://ui.opngw.com) registry: product grid, product detail,
 cart, checkout form, product form and step timeline. The app passes data, texts and Server
@@ -116,8 +116,9 @@ components:
 
 environments:
   production: {}
-  # One preview per pull request, with its own database (schema only, the release step seeds it),
-  # KV, queue and bucket; it sleeps after 15 idle minutes.
+  # One preview per pull request with a branch of the database (schema only, the release step
+  # seeds it); it sleeps after 15 idle minutes. opngw does not create previews for applications
+  # with buckets yet: until it does, pull requests deploy no preview.
   preview:
     pull_requests: true
     scale_to_zero: { idle: 15m }
@@ -412,9 +413,15 @@ day's row when it runs again, and the latest report also goes to KV:
 
 ## Previews
 
-`environments.preview` with `pull_requests: true` gives each pull request its own environment:
-its own SQLite database (`branch: schema` copies the schema, the release step seeds it), KV,
-queues and bucket. It sleeps after 15 idle minutes.
+`environments.preview` with `pull_requests: true` asks for one environment per pull request. Its
+`shop` database is a [branch](../developers/previews.md#database-branches) of production's:
+`branch: schema` takes the schema, and the release step runs the pull request's migrations on it
+and seeds the catalogue. It sleeps after 15 idle minutes.
+
+> [!NOTE]
+> opngw does not create previews for applications with buckets yet, and the shop has one
+> (`images`). Until it does, pull requests of the shop deploy no preview; the manifest is ready
+> for it.
 
 ## Run it locally
 

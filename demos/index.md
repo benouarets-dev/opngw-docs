@@ -16,7 +16,7 @@ one folder per demo under `apps/`. Every excerpt on these pages is copied from t
 
 | Demo | What it is | opngw features |
 | --- | --- | --- |
-| [Shop](shop.md) | Storefront, cart, checkout, order tracking, admin | Next.js container, SQLite with Strata, KV, bucket, queue, workflow, cron, previews |
+| [Shop](shop.md) | Storefront, cart, checkout, order tracking, admin | Next.js container, SQLite with Strata, KV, bucket, queue, workflow, cron, release step |
 | [Help desk](tickets.md) | Request form and API, inbox, conversation, SLAs, no e-mail | Next.js container, SQLite with Strata, bucket, KV, workflow with events, Durable Objects, service binding, cron, API keys |
 
 ## How the demos are built
