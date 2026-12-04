@@ -127,8 +127,7 @@ components:
 environments:
   production: {}
   # One preview per pull request with a branch of the database (schema only, the release step
-  # seeds it); it sleeps after 15 idle minutes. opngw does not create previews for applications
-  # with buckets yet: until it does, pull requests deploy no preview.
+  # seeds it), its own empty images bucket and cart namespace; it sleeps after 15 idle minutes.
   preview:
     pull_requests: true
     scale_to_zero: { idle: 15m }
@@ -429,12 +428,8 @@ day's row when it runs again, and the latest report also goes to KV:
 `environments.preview` with `pull_requests: true` asks for one environment per pull request. Its
 `shop` database is a [branch](../developers/previews.md#database-branches) of production's:
 `branch: schema` takes the schema, and the release step runs the pull request's migrations on it
-and seeds the catalogue. It sleeps after 15 idle minutes.
-
-> [!NOTE]
-> opngw does not create previews for applications with buckets yet, and the shop has one
-> (`images`). Until it does, pull requests of the shop deploy no preview; the manifest is ready
-> for it.
+and seeds the catalogue. It sleeps after 15 idle minutes. The preview's `images` bucket and its KV namespace start empty, so product images uploaded in
+production don't appear there; add products in the preview's admin page to test uploads.
 
 ## Staff sign-in
 
