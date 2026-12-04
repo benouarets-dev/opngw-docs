@@ -1,28 +1,60 @@
 ---
 title: Durable Objects
-description: Stateful actors with their own SQLite storage, alarms and hibernating WebSockets, run in your application's isolates like Cloudflare Durable Objects.
+description: Stateful actors with their own SQLite storage, alarms, RPC and hibernating WebSockets, written in TypeScript, JavaScript, Go, Python or Rust and callable from every component.
 updated: 2026-12-04
 audience: developers
-tags: [durable-objects, isolates, bindings, data]
+tags: [durable-objects, isolates, containers, bindings, data, sdk]
 ---
 
-A Durable Object is a class whose instances each have an id, run once at a time and keep their
-own strongly consistent storage, like Cloudflare Durable Objects
-([ADR-0091](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0091-durable-objects-and-workflows-from-code.md)).
-Use them for chat rooms, collaborative documents, rate limiters, counters and checkouts. opngw
-runs them in workerd, the runtime of [isolate components](applications/components.md#isolates): code
-written for Cloudflare runs unchanged.
+A Durable Object is a class whose instances each have an id, run one event at a time and keep
+their own strongly consistent storage, like Cloudflare Durable Objects. Use them for chat rooms,
+collaborative documents, rate limiters, counters and checkouts: state that belongs to one thing
+and must never be changed by two requests at once.
+
+Classes can be written in every language with an opngw SDK, with the same functions everywhere:
+JavaScript and TypeScript in [isolate components](applications/components.md#isolates) (workerd,
+so code written for Cloudflare runs unchanged), and TypeScript on Node, Go, Python and Rust in
+container components. Every component of the environment can call every class, whatever the
+language on either side.
+
+## Concepts
+
+- **Namespace and id.** A namespace is one class of one component (a `kind: durable_object`
+  resource). Each object in it has an id of 64 hexadecimal digits. `idFromName(name)` derives the
+  id from a name, the same in every language and runtime, without a network call;
+  `newUniqueId()` makes a random one, and `idFromString(hex)` checks and reads one you stored.
+- **One instance per id.** Wherever a call comes from, it reaches the one instance of that
+  object, and the object gets **one event at a time** (a `fetch`, an RPC call, an alarm or a
+  WebSocket message). There are no locks to take: an object's code never races with itself.
+- **Storage.** Each object has its own SQLite database: a key-value API and SQL on the same
+  file, with transactions. Storage calls are synchronous and every write is committed before the
+  call that made it returns, so an answer, a WebSocket message or an outgoing call never leaves
+  before the writes before it.
+- **Alarms.** An object can set one alarm; at that time it gets an `alarm()` event, also while
+  the environment sleeps. A throwing `alarm()` is retried.
+- **WebSockets with hibernation.** An object accepts WebSockets and is evicted from memory while
+  its clients stay connected; the next message constructs it again from storage and delivers
+  `webSocketMessage`.
+- **RPC.** A stub calls the class's methods by name (`stub.increment(1)`) and gets the result or
+  the error the method threw. `fetch(request)` sends an HTTP request to the object.
+- **`blockConcurrencyWhile`.** Runs a function and delivers no other event to the object until it
+  ends: in the constructor, for loading or migrating state before the first event.
+- **Eviction.** An instance leaves memory 10 seconds after its last event and is constructed
+  again on the next one. Keep state in storage, not only in fields.
 
 ## Declare a namespace
 
-A `kind: durable_object` resource names a class that an isolate component exports:
+A `kind: durable_object` resource names a class and the component that hosts it. The
+component's kind decides where the objects run; callers see no difference.
+
+A class of an **isolate** component runs in workerd. The main module exports it:
 
 ```yaml title="opngw.yaml"
 resources:
   rooms:
     kind: durable_object
     class_name: ChatRoom     # exported by the component's main module
-    component: chat          # a kind: isolate component of this manifest
+    component: chat          # kind: isolate
 components:
   chat:
     kind: isolate
@@ -32,90 +64,538 @@ components:
       - { host: chat.example.com, access: public }
 ```
 
-- `class_name` is a JavaScript class name; each class of a component has at most one namespace.
-- Every isolate component of the environment gets `env.rooms`; workflow components do not (they
-  run on demand). Containers see the binding in `OPNGW_BINDINGS` but cannot use it: reach the
-  objects through a route of the environment's isolates or a
-  [service binding](bindings.md#services).
-- Namespaces are SQLite-backed (Cloudflare's `new_sqlite_classes`); the key-value storage API
-  works on the same database.
+A class of an **`api`, `application` or `worker`** component runs in that component's **class
+host**: one more container of its image per environment, which the SDK turns into the host of the
+classes the program registers:
 
-## Write the class
+```yaml title="opngw.yaml"
+resources:
+  counters:
+    kind: durable_object
+    class_name: Counter      # registered by the component's SDK
+    component: api           # kind: api, application or worker
+components:
+  api:
+    kind: api
+    port: 8080               # a component with classes needs a port
+    build: { context: ., dockerfile: Dockerfile }
+    routes:
+      - { host: api.example.com, access: public }
+```
 
-```js title="index.js"
-import { DurableObject } from "cloudflare:workers"   // or "@opngw/sdk/workers"
+- `class_name` is the class's name as the SDK registers it: letters, digits, `_` and `$`, at most
+  128 characters, not starting with a digit.
+- A component that hosts classes needs a `port`, also a `worker`: its class host answers on it.
+  `kind: workflow` components cannot host classes (they run on demand).
+- At most 16 namespaces per manifest, and one namespace per class and component.
+- Every component of the environment gets the namespace as `env.<resource>` (the SDK's
+  `env.counters`, `env.DurableObject("counters")`, `env.durable_object("counters")`), except
+  workflow components.
+- A namespace keeps its data across deployments; its storage key is the application, the
+  environment and `class_name`, so renaming the class starts an empty namespace.
 
-export class ChatRoom extends DurableObject {
-  constructor(ctx, env) {
+## Define a class
+
+The same `Counter` in every language: the constructor creates a table inside
+`blockConcurrencyWhile`, `increment` is an RPC method that uses key-value and SQL storage and
+sets an alarm, `fetch` answers HTTP requests, and `alarm` cleans up. A container program
+registers its classes where it already answers opngw's calls (cron, queues, workflows, email);
+an isolate exports them from its main module.
+
+```ts example
+import { DurableObject } from "@opngw/sdk/workers" // or "cloudflare:workers" in an isolate
+import { opngwMiddleware } from "@opngw/sdk"
+
+export class Counter extends DurableObject {
+  constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
-    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS messages (at INTEGER, text TEXT)")
+    ctx.blockConcurrencyWhile(async () => {
+      ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS hits (at INTEGER)")
+    })
   }
 
-  async post(text) {                       // called through RPC: await stub.post("hi")
-    this.ctx.storage.sql.exec("INSERT INTO messages VALUES (?, ?)", Date.now(), text)
-    await this.ctx.storage.setAlarm(Date.now() + 60_000)
-    for (const ws of this.ctx.getWebSockets()) ws.send(text)
+  async increment(by = 1): Promise<number> {
+    const count = ((await this.ctx.storage.get<number>("count")) ?? 0) + by
+    await this.ctx.storage.put("count", count)
+    this.ctx.storage.sql.exec("INSERT INTO hits VALUES (?)", Date.now())
+    if ((await this.ctx.storage.getAlarm()) === null) {
+      await this.ctx.storage.setAlarm(Date.now() + 60 * 60 * 1000)
+    }
+    return count
   }
 
-  async fetch(request) {                   // WebSockets that hibernate
-    const [client, server] = Object.values(new WebSocketPair())
-    this.ctx.acceptWebSocket(server)
-    return new Response(null, { status: 101, webSocket: client })
+  async fetch(request: Request): Promise<Response> {
+    return new Response(String((await this.ctx.storage.get<number>("count")) ?? 0))
   }
 
-  async webSocketMessage(ws, message) { await this.post(String(message)) }
-
-  async alarm() {
-    this.ctx.storage.sql.exec("DELETE FROM messages WHERE at < ?", Date.now() - 86_400_000)
+  async alarm(): Promise<void> {
+    this.ctx.storage.sql.exec("DELETE FROM hits WHERE at < ?", Date.now() - 86_400_000)
   }
 }
 
-export default {
-  async fetch(request, env) {
-    const room = env.rooms.getByName(new URL(request.url).searchParams.get("room") ?? "lobby")
-    if (request.headers.get("upgrade") === "websocket") return room.fetch(request)
-    await room.post(await request.text())
-    return new Response("sent")
-  },
+// In a container (Node): register the class next to the other handlers.
+app.use(opngwMiddleware({ objects: { Counter } }))
+```
+
+```go example
+package main
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"time"
+
+	opngw "github.com/benouarets-dev/opngw-sdk"
+	"github.com/benouarets-dev/opngw-sdk/objects"
+)
+
+type Counter struct {
+	state *objects.State
+	env   *opngw.Env
+}
+
+func NewCounter(state *objects.State, env *opngw.Env) (*Counter, error) {
+	err := state.BlockConcurrencyWhile(func() error {
+		_, err := state.Storage.SQL.Exec("CREATE TABLE IF NOT EXISTS hits (at INTEGER)")
+		return err
+	})
+	return &Counter{state: state, env: env}, err
+}
+
+// Increment is the RPC method "increment" (exported methods, first letter lowercased).
+func (c *Counter) Increment(ctx context.Context, by int) (int, error) {
+	var count int
+	if _, err := c.state.Storage.Get("count", &count); err != nil {
+		return 0, err
+	}
+	count += by
+	if err := c.state.Storage.Put("count", count); err != nil {
+		return 0, err
+	}
+	if _, err := c.state.Storage.SQL.Exec("INSERT INTO hits VALUES (?)", time.Now().UnixMilli()); err != nil {
+		return 0, err
+	}
+	alarm, err := c.state.Storage.GetAlarm()
+	if err == nil && alarm == nil {
+		err = c.state.Storage.SetAlarm(time.Now().Add(time.Hour))
+	}
+	return count, err
+}
+
+func (c *Counter) Fetch(w http.ResponseWriter, r *http.Request) {
+	var count int
+	c.state.Storage.Get("count", &count)
+	fmt.Fprint(w, count)
+}
+
+func (c *Counter) Alarm(ctx context.Context, info objects.AlarmInfo) error {
+	_, err := c.state.Storage.SQL.Exec("DELETE FROM hits WHERE at < ?",
+		time.Now().Add(-24*time.Hour).UnixMilli())
+	return err
+}
+
+func main() {
+	env, _ := opngw.FromEnv()
+	classes := objects.New(env)
+	classes.Register("Counter", NewCounter)
+	app := http.NewServeMux()
+	http.ListenAndServe(":8080", &opngw.Invocations{Objects: classes, Next: app})
 }
 ```
 
-- `env.rooms` has `idFromName`, `newUniqueId`, `idFromString`, `get` and `getByName`; stubs
-  have `fetch()` and the class's methods as RPC calls.
-- `@opngw/sdk` types the namespace (`DurableObjectNamespace<ChatRoom>`, `DurableObjectStub`) for
-  code that does not use `@cloudflare/workers-types`; see the [SDK](sdk.md).
+```py example
+from datetime import UTC, datetime, timedelta
+
+from opngw import Invocations
+from opngw.objects import DurableObject, Response
+
+
+def now_ms() -> int:
+    return int(datetime.now(UTC).timestamp() * 1000)
+
+
+class Counter(DurableObject):
+    def __init__(self, ctx, env):
+        super().__init__(ctx, env)
+        ctx.block_concurrency_while(
+            lambda: ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS hits (at INTEGER)")
+        )
+
+    def increment(self, by: int = 1) -> int:
+        count = (self.ctx.storage.get("count") or 0) + by
+        self.ctx.storage.put("count", count)
+        self.ctx.storage.sql.exec("INSERT INTO hits VALUES (?)", now_ms())
+        if self.ctx.storage.get_alarm() is None:
+            self.ctx.storage.set_alarm(datetime.now(UTC) + timedelta(hours=1))
+        return count
+
+    def fetch(self, request):
+        return Response(str(self.ctx.storage.get("count") or 0))
+
+    def alarm(self, info):
+        self.ctx.storage.sql.exec("DELETE FROM hits WHERE at < ?", now_ms() - 86_400_000)
+
+
+invocations = Invocations(objects=[Counter])
+app = invocations.asgi(fastapi_app)  # or invocations.wsgi(...) for Flask
+```
+
+```rs example
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use opngw::objects::{self, AlarmInfo, Args, DurableObject, Request, Response, State};
+use opngw::{BoxError, Env, Invocations};
+use serde_json::{json, Value};
+
+fn now_ms() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as i64
+}
+
+struct Counter {
+    state: State,
+    env: Env,
+}
+
+impl Counter {
+    fn increment(&mut self, by: i64) -> Result<i64, BoxError> {
+        let storage = self.state.storage();
+        let count = storage.get::<i64>("count")?.unwrap_or(0) + by;
+        storage.put("count", &count)?;
+        storage.sql().exec("INSERT INTO hits VALUES (?)", [now_ms()])?;
+        if storage.get_alarm()?.is_none() {
+            storage.set_alarm(SystemTime::now() + Duration::from_secs(3600))?;
+        }
+        Ok(count)
+    }
+}
+
+impl DurableObject for Counter {
+    fn new(state: State, env: Env) -> Result<Self, BoxError> {
+        state.block_concurrency_while(|| {
+            state.storage().sql().exec("CREATE TABLE IF NOT EXISTS hits (at INTEGER)", ())?;
+            Ok(())
+        })?;
+        Ok(Counter { state, env })
+    }
+
+    // RPC calls by method name; the arguments are the caller's, in order.
+    async fn rpc(&mut self, method: &str, args: Args) -> Result<Value, BoxError> {
+        match method {
+            "increment" => Ok(json!(self.increment(args.get(0)?)?)),
+            _ => Err(objects::no_such_method(method)),
+        }
+    }
+
+    async fn fetch(&mut self, _request: Request) -> Result<Response, BoxError> {
+        let count = self.state.storage().get::<i64>("count")?.unwrap_or(0);
+        Ok(Response::text(count.to_string()))
+    }
+
+    async fn alarm(&mut self, _info: AlarmInfo) -> Result<(), BoxError> {
+        self.state
+            .storage()
+            .sql()
+            .exec("DELETE FROM hits WHERE at < ?", [now_ms() - 86_400_000])?;
+        Ok(())
+    }
+}
+
+// Cargo feature `objects`; registered next to the other handlers.
+let invocations = Invocations::new().object::<Counter>("Counter");
+let app = axum::Router::new().layer(invocations.layer());
+```
+
+- **Methods** are called by their name as written in the class's language (`increment`,
+  `get_count`); Go registers its exported methods with the first letter lowercased
+  (`Increment` → `increment`), so a JavaScript caller writes `stub.increment()`. `fetch`,
+  `alarm`, the constructor and the WebSocket handlers are not RPC methods.
+- **`ctx`** (Go `state`) has `id` (with `name` for an id made by name), `storage`,
+  `blockConcurrencyWhile`, `waitUntil` and the WebSocket calls below.
+- A class that is not registered fails its host with
+  `class Counter is not registered (registered: …)`, as workerd fails a class the module does not
+  export.
+
+## Call an object
+
+From any component of the environment, in any language and runtime: get a stub by name (or by
+id), call its methods, or send it a request.
+
+```ts example
+const counters = env.counters // or durableObject<Counter>("counters", env) in a container
+
+const stub = counters.getByName("visits")
+const count = await stub.increment(1)
+const page = await stub.fetch("https://counter/stats?day=today")
+
+const id = counters.idFromName("visits") // the same id as getByName("visits")
+const fresh = counters.newUniqueId()
+const again = counters.get(counters.idFromString(fresh.toString()))
+```
+
+```go example
+counters, err := env.DurableObject("counters")
+if err != nil {
+	return err
+}
+
+stub := counters.GetByName("visits")
+var count int
+if err := stub.Call(ctx, "increment", 1).Decode(&count); err != nil {
+	return err // a method that threw: *opngw.Error with the remote name and message
+}
+req, _ := http.NewRequestWithContext(ctx, "GET", "https://counter/stats?day=today", nil)
+page, err := stub.Fetch(req)
+
+id := counters.IDFromName("visits") // the same id as GetByName("visits")
+fresh := counters.NewUniqueID()
+again, err := counters.IDFromString(fresh.String())
+other := counters.Get(again)
+```
+
+```py example
+counters = env.durable_object("counters")
+
+stub = counters.get_by_name("visits")
+count = stub.increment(1)  # or stub.call("increment", 1)
+page = stub.fetch("https://counter/stats?day=today")
+
+id = counters.id_from_name("visits")  # the same id as get_by_name("visits")
+fresh = counters.new_unique_id()
+again = counters.get(counters.id_from_string(str(fresh)))
+```
+
+```rs example
+let counters = env.durable_object("counters")?;
+
+let stub = counters.get_by_name("visits")?;
+let count: i64 = stub.call("increment", (1,)).await?;
+let page = stub
+    .fetch(http::Request::get("https://counter/stats?day=today").body(())?)
+    .await?;
+
+let id = counters.id_from_name("visits")?; // the same id as get_by_name("visits")
+let fresh = counters.new_unique_id()?;
+let again = counters.get(&counters.id_from_string(&fresh.to_string())?);
+```
+
+- The host and scheme of a `fetch` URL do not matter; the object gets the path and the query.
+- An exception in the object is thrown at the caller as an error with the remote `name` and
+  `message`.
+- Location hints and jurisdictions are accepted and ignored.
+
+### Values between languages
+
+Between isolates of one environment, workerd's RPC passes everything structured clone can. Calls
+that cross runtimes or languages carry JSON with tagged values for what JSON lacks, so every
+language can read them:
+
+- JSON's own values travel as themselves.
+- Integers beyond ±(2^53 − 1) and every JavaScript `bigint`: `{"$opngw": "bigint", "v": "<decimal>"}`.
+- Bytes (TypeScript `Uint8Array`/`ArrayBuffer`, Go `[]byte`, Python `bytes`, Rust `Vec<u8>`):
+  `{"$opngw": "bytes", "v": "<base64>"}`.
+- Dates: `{"$opngw": "date", "v": <unix ms>}`; `undefined`: `{"$opngw": "undefined"}`.
+- Maps and sets: `{"$opngw": "map", "v": [[k, v], …]}`, `{"$opngw": "set", "v": […]}`; errors:
+  `{"$opngw": "error", "name", "message"}`.
+- An object that has a `$opngw` key itself: `{"$opngw": "object", "v": {…}}`.
+
+Functions, stubs, `RpcTarget`s and streams cannot cross: the call fails with `unsupported_value`
+before it is sent.
+
+## WebSockets with hibernation
+
+An object accepts a WebSocket with tags, is evicted while the client stays connected, and gets
+each message, close and error as an event. `ws.serializeAttachment()` keeps a small value with
+the socket (at most 2 KiB) that survives eviction.
+
+```ts example
+export class ChatRoom extends DurableObject {
+  async fetch(request: Request): Promise<Response> {
+    const user = new URL(request.url).searchParams.get("user") ?? "guest"
+    const [client, server] = Object.values(new WebSocketPair())
+    this.ctx.acceptWebSocket(server, ["room"])
+    server.serializeAttachment({ user })
+    return new Response(null, { status: 101, webSocket: client })
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const { user } = ws.deserializeAttachment()
+    for (const peer of this.ctx.getWebSockets("room")) peer.send(`${user}: ${message}`)
+  }
+
+  async webSocketClose(ws: WebSocket, code: number, reason: string, wasClean: boolean) {
+    ws.close(code, "bye")
+  }
+}
+```
+
+```go example
+type ChatRoom struct{ state *objects.State }
+
+func (c *ChatRoom) Fetch(w http.ResponseWriter, r *http.Request) {
+	user := r.URL.Query().Get("user")
+	ws, err := c.state.AcceptWebSocket(w, r, "room") // answers 101
+	if err == nil {
+		ws.SerializeAttachment(map[string]string{"user": user})
+	}
+}
+
+func (c *ChatRoom) WebSocketMessage(ctx context.Context, ws *objects.WebSocket, message objects.Message) error {
+	var who struct{ User string }
+	ws.DeserializeAttachment(&who)
+	peers, err := c.state.GetWebSockets("room")
+	for _, peer := range peers {
+		peer.Send(who.User + ": " + message.Text())
+	}
+	return err
+}
+
+func (c *ChatRoom) WebSocketClose(ctx context.Context, ws *objects.WebSocket, code int, reason string, wasClean bool) error {
+	return ws.Close(code, "bye")
+}
+```
+
+```py example
+class ChatRoom(DurableObject):
+    def fetch(self, request):
+        user = request.query.get("user", "guest")
+        ws = self.ctx.accept_web_socket(request, tags=["room"])
+        ws.serialize_attachment({"user": user})
+        return ws.response  # 101
+
+    def web_socket_message(self, ws, message):
+        user = ws.deserialize_attachment()["user"]
+        for peer in self.ctx.get_web_sockets("room"):
+            peer.send(f"{user}: {message}")
+
+    def web_socket_close(self, ws, code, reason, was_clean):
+        ws.close(code, "bye")
+```
+
+```rs example
+impl DurableObject for ChatRoom {
+    // new and rpc as for Counter
+
+    async fn fetch(&mut self, request: Request) -> Result<Response, BoxError> {
+        let user = request.query("user").unwrap_or("guest").to_owned();
+        let (ws, response) = self.state.accept_web_socket(&request, &["room"])?; // 101
+        ws.serialize_attachment(&json!({ "user": user }))?;
+        Ok(response)
+    }
+
+    async fn web_socket_message(&mut self, ws: WebSocket, message: Message) -> Result<(), BoxError> {
+        let user: Value = ws.deserialize_attachment()?;
+        for peer in self.state.get_web_sockets(Some("room")).await? {
+            peer.send(format!("{}: {}", user["user"].as_str().unwrap_or("?"), message.text()?)).await?;
+        }
+        Ok(())
+    }
+
+    async fn web_socket_close(&mut self, ws: WebSocket, code: u16, _reason: String, _clean: bool) -> Result<(), BoxError> {
+        ws.close(code, "bye").await?;
+        Ok(())
+    }
+}
+```
+
+- A caller passes the client's WebSocket on with `stub.fetch(request)`; each SDK has the helper
+  for its server stack (Node's `upgrade` event, Go's `http.Handler`, Python ASGI, Rust's hyper
+  upgrade).
+- `setWebSocketAutoResponse(request, response)` answers a fixed message (a ping) without waking
+  the object; `getWebSocketAutoResponseTimestamp(ws)` says when it last did.
+- Open WebSockets count as activity: an environment with connected clients does not
+  [sleep](applications/environments.md#scale-to-zero).
+
+## The storage API
+
+The same functions in every language, each in its own spelling (TypeScript's names below; Go
+`Get`, `Put`, `SQL.Exec`, …; Python and Rust `get`, `put`, `sql.exec`, `delete_all`,
+`set_alarm`, …):
+
+| Area | Functions |
+|---|---|
+| Key-value | `get(key)`, `get(keys)` (a map of the keys found), `put(key, value)`, `put(entries)`, `delete(key)` (whether it existed), `delete(keys)` (how many), `deleteAll()`, `list({ start, startAfter, end, prefix, reverse, limit })` in key order |
+| SQL | `sql.exec(query, ...bindings)` → a cursor with `toArray()`, `one()`, `raw()`, `columnNames`, `rowsRead`, `rowsWritten`, iteration; `sql.databaseSize`. One statement per call |
+| Transactions | `transactionSync(fn)` (Go `Transaction(func) error`, Python `with storage.transaction():`, Rust `transaction(\|tx\| …)`), TypeScript's `transaction(async fn)`; rolled back when the function throws |
+| Alarms | `getAlarm()`, `setAlarm(time)`, `deleteAlarm()` |
+| Durability | `sync()` returns at once: writes are committed when they return |
+
+- Keys are at most 2 KiB, values at most 2 MiB. Key-value values in class hosts are stored as the
+  JSON of [Values between languages](#values-between-languages).
+- Tables starting with `_cf_` belong to the runtime; SQL on them is refused.
+
+## Isolates and class hosts
+
+Both runtimes keep one instance per id, the same storage layout, alarms, backups and limits.
+What differs:
+
+- **Interleaving.** workerd delivers another event to an object while it awaits something other
+  than storage; a class host delivers one event at a time. Code that is correct in workerd is
+  correct in a class host, but an object that waits long for outgoing calls serves fewer
+  requests at once there. A Go or Rust class is never entered by two threads at once.
+- **Calls back into the caller** (A → B → A) are delivered at once in both runtimes, so they do
+  not deadlock. A chain that passes through a JavaScript class in an isolate and comes back to the
+  first container class (container → isolate → container) waits until the call times out.
+- **Key-value data stays in its runtime.** Moving a class between an isolate and a container
+  component keeps its SQL tables; key-value values written by the other runtime read as
+  `unsupported_value`.
+- **WebSockets** in a class host use the hibernation API (`acceptWebSocket`) only; the standard
+  `ws.accept()` is workerd's.
+- **Cost.** A class host is one more container of its component per environment, with the
+  component's `resources` as the budget of all its live objects; every event takes one hop more
+  than in workerd. Storage calls are local SQLite calls (microseconds) in both.
+- **The class host** runs the component's image, command, variables and secrets with
+  `OPNGW_OBJECT_HOST=1` set (skip work there that only serving replicas need), as user 65534 with
+  a read-only root file system, never scaled, never reached by a route.
 
 ## How it runs
 
-- **One place per environment.** An environment with Durable Objects runs its isolates in a
-  workerd process of its own on one runner. workerd keeps one instance per object id, and the
-  environment stays on the runner that holds its objects: a later deployment goes there, and is
-  refused with `409 object_storage_unavailable` if that runner was removed. The console's
-  Durable Objects page, and `object_storage` of each environment in
-  `GET /api/v1/tenants/{tenant}/applications/{id}/environments`, show that runner (`runner`,
-  `runner_name`, `available`) and the environment's `directory` in its `objects` volume.
-- **Storage** is one SQLite file per object on the runner's disk (the `objects` volume). A write
-  is committed before the object's answer leaves it.
-- **Deployments restart the objects.** A new version of the environment's isolates stops the old
-  process before the new one starts; requests in that moment fail and WebSockets close, so
-  clients reconnect (as after a deployment on Cloudflare). Deployments of other applications do
-  not touch them.
-- **Eviction and hibernation:** an object leaves memory 10 s after its last request (70 s after
-  its last client disconnected) and comes back from its storage on the next one. With
-  `ctx.acceptWebSocket()` the object leaves memory while its clients stay connected.
-- **Alarms** fire at their time, also while the environment sleeps
-  ([scale to zero](applications/environments.md#scale-to-zero)); a failing `alarm()` is retried
-  with growing delays.
-- **Limits:** at most 16 resources per manifest; an environment's objects share the hosting
-  component's memory (`resources.memory`) and CPU; there is no limit per object.
+- **One runner per environment.** All objects of an environment live on the runner that holds
+  its storage, and the environment stays there: a later deployment goes to that runner and is
+  refused with `409 object_storage_unavailable` if it was removed (see
+  [Backups and restore](#backups-and-restore)).
+- **Storage** is one SQLite file per object on the runner's disk (the `objects` volume).
+- **Deployments restart the objects.** A new version of the hosting component stops the old host
+  before the new one starts, never two at once; requests in that moment fail and WebSockets
+  close, so clients reconnect (as after a deployment on Cloudflare). Deployments of other
+  applications do not touch them.
+- **Alarms** fire at their time, also while the environment
+  [sleeps](applications/environments.md#scale-to-zero): the runner keeps a host up, or starts it
+  5 seconds early, for an alarm due soon. A throwing `alarm()` is retried after 2, 4, 8, …
+  seconds, at most 6 times (`retryCount`, `isRetry`); an alarm due while no host ran fires when
+  one comes up.
+- **Object hosts in the console.** The application's Durable Objects page shows each namespace
+  with its class, component, runtime and language, and the environment's object hosts with their
+  state (`starting`, `running`, `asleep`, `stopped`, `failed` with the reason), runner, classes
+  and SDK version; the API has them at
+  `GET /api/v1/tenants/{tenant}/applications/{id}/environments/{environment}/objects/hosts`.
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| Namespaces per manifest | 16 |
+| Objects per namespace | no limit |
+| Key size / value size | 2 KiB / 2 MiB |
+| Events waiting per object | 1,000; more are refused with `503 overloaded` |
+| `blockConcurrencyWhile` | 30 s, then the object is reset and the error thrown to the caller |
+| Eviction | 10 s after the last event |
+| WebSockets per object | 32,768; messages up to 1 MiB; 10 tags of up to 256 characters per socket; attachments up to 2 KiB |
+| Alarm retries | 6, after 2, 4, 8, … seconds |
+| Memory and CPU | the hosting component's `resources`, shared by all its live objects; no limit per object |
+
+Calls fail with `400 invalid` (an id that is not 64 hexadecimal digits or fails its check), `404 binding_not_found`,
+`409 wrong_kind`, `502 unavailable` (the host is not running), `503 overloaded`, `504 timeout` or
+`400 unsupported_value`. A namespace hosted by a container component needs runners with agent
+0.1.6 or later; deploying it to an older one is refused with `422`, naming the version.
 
 ## Backups and restore
 
 - **Every 15 minutes** (the installation's `[hosting] objects_backup_minutes`) the runner backs up
   the objects that changed since the last backup into the installation's backup bucket on its
-  storage nodes. It copies them while they run, one consistent state per object, without
-  stopping the environment; nothing is written when nothing changed. Backups are kept seven days,
-  the two newest always.
+  storage nodes, for every namespace of the environment, isolate and container classes alike. It
+  copies them while they run, one consistent state per object, without stopping the environment;
+  nothing is written when nothing changed. Backups are kept seven days, the two newest always.
 - **On demand:** `POST /api/v1/tenants/{tenant}/applications/{id}/environments/{environment}/objects/backups`
   (the runner takes it within 15 s and always writes a backup), for example before a risky
   deployment.
@@ -125,8 +605,8 @@ export default {
   backup are not uploaded again).
 - **Restore:** `POST …/environments/{environment}/objects/restore` with
   `{"backup": "<id>"}` (or `"latest"`, the default) rolls the environment out again; the runner
-  stops the environment's object host, puts the backup in place and starts it. Every change after
-  the backup is lost, and an alarm that fired after the backup can fire again.
+  stops every object host of the environment, puts the backup in place and starts them. Every
+  change after the backup is lost, and an alarm that fired after the backup can fire again.
 - **Did it work?** `GET …/environments/{environment}/objects` shows the last restore with its
   `state`: `pending` until the runner reports it, `applied` (with `finished_at`) once the backup is
   in place, or `failed` with the runner's `error` (for example when the backup bucket cannot be
@@ -144,3 +624,14 @@ export default {
 > [!NOTE]
 > A runner lost between two backups loses the changes since the last one: at most the backup
 > interval (15 minutes by default). Back up on demand before work you might want to undo.
+
+## Details
+
+- [ADR-0121](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0121-durable-objects-in-every-language.md):
+  classes in every language, class hosts, routing and the single-instance guarantee, the object
+  protocol and its values, the storage format.
+- [ADR-0091](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0091-durable-objects-and-workflows-from-code.md):
+  Durable Objects in workerd, placement on one runner, eviction and alarms.
+- [ADR-0092](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0092-durable-object-backups-and-restore.md):
+  backups and restore.
+- [Bindings](bindings.md#durable-objects) and the [SDK](sdk.md).

@@ -206,8 +206,9 @@ app = invocations.asgi(fastapi_app)                        # FastAPI, Starlette
 flask_app.wsgi_app = invocations.wsgi(flask_app.wsgi_app)  # Flask
 ```
 
-Python runs in containers; Durable Objects live in isolates, so `env.durable_object(name)`
-raises `UnsupportedError` (`unsupported_in_containers`).
+Python runs in containers. `env.durable_object(name)` reaches any Durable Object namespace of the
+environment, and `opngw.objects.DurableObject` defines classes that `Invocations(objects=[…])`
+registers: see [Durable Objects](durable-objects.md).
 
 ## Rust
 
@@ -267,9 +268,10 @@ let invocations = Invocations::new().scheduled(clean_up).queue(ship).workflow(ch
 let app = axum::Router::new().route("/", get(home)).layer(invocations.layer());
 ```
 
-Rust runs in containers. Durable Objects live in isolates: `env.durable_object(name)` returns the
-namespace with the TypeScript binding's shape (`id_from_name`, `get`, `stub.fetch`), and every
-use fails with `ErrorKind::Unsupported` (`unsupported_in_containers`) for now.
+Rust runs in containers. `env.durable_object(name)` reaches any Durable Object namespace of the
+environment (`id_from_name`, `get_by_name`, `stub.call`, `stub.fetch`), and with the feature
+`objects` a type implementing `opngw::objects::DurableObject` is a class that
+`Invocations::object` registers: see [Durable Objects](durable-objects.md).
 
 ## Strata
 

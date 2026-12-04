@@ -195,14 +195,18 @@ resources:
 
 ## Durable Objects
 
-A `kind: durable_object` resource is a namespace of a class an isolate component exports. It is
-workerd's own binding in the environment's isolates, not one of the bindings proxy: see
+A `kind: durable_object` resource is a namespace of a class that an isolate component exports or
+an `api`, `application` or `worker` component registers with its SDK (in any language). Every
+component of the environment reaches it: isolates through workerd's binding, containers through
+the bindings proxy, which routes each call to the object's one instance. See
 [Durable Objects](durable-objects.md)
-([ADR-0091](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0091-durable-objects-and-workflows-from-code.md)).
+([ADR-0091](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0091-durable-objects-and-workflows-from-code.md),
+[ADR-0121](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0121-durable-objects-in-every-language.md)).
 
 ```yaml
 resources:
-  rooms: { kind: durable_object, class_name: ChatRoom, component: chat }
+  rooms: { kind: durable_object, class_name: ChatRoom, component: chat }   # an isolate
+  counters: { kind: durable_object, class_name: Counter, component: api }  # a Go api with a port
 ```
 
 ## Sign-in through a user directory
@@ -282,7 +286,7 @@ Prefer the [SDK](sdk.md) (`env.<name>`) over hand-written calls. Native drivers 
 PostgreSQL drivers, HTTP clients for the SQLite query API) work through the same names.
 
 Bindings belong to the environment, not to one component: every component gets all of them,
-Durable Object namespaces every isolate component. The application view of the API shows this
+Durable Object namespaces included (workflow components excepted). The application view of the API shows this
 for each resource as `reach` (`environment`, `isolates`, or `variables` for resources such as an
 external database that only the components referring to them use) with the components in
 `reachable_by`; each component lists what it can reach in `reaches`. `used_by` and a
