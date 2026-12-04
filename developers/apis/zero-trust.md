@@ -1,6 +1,6 @@
 ---
 title: Zero Trust routes
-description: Put internal pages behind the sign-in of a user directory with a zero_trust access rule - sessions, policies, sign-in redirect, the identity header and what the application still has to check.
+description: Put internal pages behind the sign-in of a user directory with a zero_trust access rule - the sign-in flow, sessions and when they end, policies, the identity header and what the application still has to check.
 updated: 2026-12-04
 audience: developers
 tags: [zero-trust, access, routes, sign-in, user-directories, identity, iap]
@@ -10,7 +10,9 @@ A **Zero Trust route** puts pages of an application behind the sign-in of a
 [user directory](../../administrators/user-directories.md): admin pages, an agents' inbox, an
 internal tool. The gateway signs people in, keeps a session for them and checks a policy on every
 request; only then does it forward the request, with the person in the signed
-[identity header](../identity-header.md). The application needs no sign-in of its own.
+[identity header](../identity-header.md). The application needs no sign-in of its own. The design
+is in
+[ADR-0112](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0112-zero-trust-routes.md).
 
 Use it for people who work with a browser. Services and scripts call APIs with an
 [API key or a token](publish.md#access-rules).
@@ -40,7 +42,7 @@ Zero Trust route and the public paths get their own routes.
 | `allowed_cidrs` | Allowed source networks, for example `["203.0.113.0/24"]` |
 | `require_mfa` | `true`: only sessions signed in with a second factor |
 | `session_ttl_seconds` | Lifetime of the gateway session, 300–86400, default 3600 |
-| `login_url` | Where browsers without a session go: an `https` URL or a path; default: the directory's authorization endpoint |
+| `login_url` | Optional own sign-in page for browsers without a session: an `https` URL or a path (see [Own sign-in page](#own-sign-in-page)); default: the directory's sign-in |
 
 - Each list takes at most 100 entries. Empty lists do not restrict anything.
 - `emails` and `email_domains` together: either one admits.
@@ -54,28 +56,67 @@ Zero Trust route and the public paths get their own routes.
 
 ## Sign-in and the session
 
-1. A request without a session reaches the route. A browser navigation (`GET` or `HEAD` that
-   accepts `text/html`) is redirected (`302`) to `login_url`, or to the directory's authorization
-   endpoint, with the path as `redirect_uri`. Every other request gets `401 unauthorized`.
-2. The person signs in at the directory. A token of the directory reaches the gateway in one of
-   two ways:
-   - as `Authorization: Bearer <access token>` on a request to the route; the gateway answers it
-     and sets the session cookie on the response, or
-   - through `POST /.well-known/opngw/zt/session` on the same host, with the token as
-     `Authorization: Bearer` or the form field `token`. With a form field `to` (a path) the answer
-     is a `303` redirect there, otherwise
-     `{"authenticated": true, "sub": "…", "expires_at": …}`.
-3. The session is the cookie `opngw_zt` (`HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`): a token
-   signed by the gateway for this host and this directory, valid on every gateway of the
-   installation for `session_ttl_seconds`.
+A browser navigation (`GET` or `HEAD` that accepts `text/html`) without a session is sent to the
+directory's sign-in. Every other request without a session gets `401 unauthorized`.
+
+1. The gateway answers `302` to the directory's authorization endpoint with an OpenID Connect
+   authorization request (`response_type=code`, the directory's Zero Trust client, PKCE with
+   `S256`, `state`, `nonce`, `scope=openid email profile groups`). It keeps `state`, `nonce`, the
+   PKCE verifier and the requested path in the short-lived cookie `opngw_zt_flow` (signed by the
+   gateway, `HttpOnly`, `Secure`, `SameSite=Lax`, sent only to the callback, 10 minutes).
+2. The person signs in at the directory as anywhere else: passkey, password, federation or the
+   organization's SSO. A person who is already signed in there comes back at once.
+3. The directory returns the browser to `https://<host>/.well-known/opngw/zt/callback` with a
+   code. The gateway checks `state` against the flow cookie, exchanges the code with the PKCE
+   verifier, verifies the ID token (signature, issuer, audience, expiry, `nonce`), checks the
+   policy, sets the session cookie and returns the browser to the requested path (`303`).
+
+Every user directory has a **Zero Trust client** ("Zero Trust access") for this. opngw creates it
+on the first sign-in; it has no secret and may send codes only to the callback of hosts that have
+a Zero Trust route on this directory. It shows up among the directory's applications and cannot
+be changed. Routes without a `host` have no callback and get `401` instead of a redirect.
+
+Failed sign-ins answer `403` with the reason: `sign_in_expired` (no or an old flow cookie: start
+again from the page), `state_mismatch` (another sign-in in the same browser started later),
+`issuer_mismatch`, `nonce_mismatch` or `sign_in_failed`. A failed code exchange is a `502`.
+
+The session is the cookie `opngw_zt` (`HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`): a token
+signed by the gateway for this host and this directory, valid on every gateway of the
+installation for `session_ttl_seconds`.
+
+API clients that hold an access token of the directory can send it as `Authorization: Bearer` on a
+request to the route; the gateway accepts it and sets the session cookie on the response.
 
 `GET /.well-known/opngw/zt/logout?to=/` removes the cookie and redirects to `to`. Signing out at
 the directory as well is the directory's own sign-out.
 
+### When a session ends
+
+A session ends when it expires, at logout, and when the directory ends the person's sessions:
+
+- the person is disabled or deleted (in the console, through the management API, or by the person
+  deleting their account),
+- an administrator signs the person out everywhere,
+- the person resets their password or passkey with a mailed link,
+- the organization's identity provider deactivates or deletes the person through SCIM.
+
+The gateways learn this with the next configuration version, usually within a second; a gateway
+that cannot reach the control plane keeps sessions until they expire, at most
+`session_ttl_seconds`. The next request without a valid session starts a new sign-in, which the
+directory refuses for disabled and deleted people.
+
 The session keeps the person's subject, e-mail address, groups, roles and whether a second factor
-was used, as they were at sign-in. Changes in the directory (new groups, a removed person) count
-from the next sign-in; until then the session runs out on its own. Shorten
-`session_ttl_seconds` where that matters.
+was used, as they were at sign-in. Other changes in the directory (new or removed groups and roles)
+count from the next sign-in. Shorten `session_ttl_seconds` where that matters.
+
+### Own sign-in page
+
+With `login_url`, browsers without a session go to that page instead, with the requested path as
+`redirect_uri` (a path, not an OAuth parameter). The page signs the person in itself and hands a
+token of the directory to the gateway: `POST /.well-known/opngw/zt/session` on the same host, with
+the token as `Authorization: Bearer` or the form field `token`. With a form field `to` (a path)
+the answer is a `303` redirect there, otherwise
+`{"authenticated": true, "sub": "…", "expires_at": …}`.
 
 ## The policy
 
@@ -92,8 +133,9 @@ failure is a `403` with the reason:
 
 The rule is checked on every request, so a stricter rule applies to existing sessions at once.
 
-To use groups, create them in the directory and add `groups` to the allowed scopes of the
-directory's application (see [User directories](../../administrators/user-directories.md#groups)).
+To use groups, create them in the directory (see
+[User directories](../../administrators/user-directories.md#groups)); the Zero Trust client asks
+for them. An own sign-in page has to obtain a token with the `groups` scope itself.
 
 ## What the application receives
 
