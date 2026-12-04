@@ -52,6 +52,10 @@ Choose PostgreSQL (`kind: postgres`, a dedicated instance per environment, or
 Create an application with PostgreSQL or without a database through the API with
 `"starter": {"name", "kind", "database": "postgres" | "none"}`.
 
+> [!NOTE]
+> Until database branching arrives, [pull request previews](previews.md) refuse an application's
+> own SQLite databases. An application that needs previews now starts with `"database": "none"`.
+
 ## SQLite
 
 ### Databases and tokens
