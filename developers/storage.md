@@ -17,8 +17,8 @@ Hosted applications declare buckets in `opngw.yaml` and receive bucket, endpoint
 from S3 clients. Running storage nodes is described in [Data nodes](../self-hosting/data-nodes.md).
 
 > [!NOTE]
-> Not yet available: virtual-hosted addressing (`<bucket>.s3.<domain>`), bucket versioning,
-> lifecycle rules, public buckets and custom domains.
+> Not yet available: virtual-hosted addressing (`<bucket>.s3.<domain>`), public buckets and custom
+> domains.
 
 ## Where the S3 API is reachable
 
@@ -110,6 +110,31 @@ curl "$OPNGW/api/v1/tenants/$TENANT/storage/buckets/media/object/content?key=not
 - `opngw storage ls|cp|rm` does the same from the command line ([CLI](cli.md)).
 - `POST object/link` with `{"key": …, "expires_seconds": 300}` returns a presigned link (at most
   one hour) when the installation has a public S3 endpoint (`[hosting] storage_endpoint`).
+
+## Versioning and lifecycle rules
+
+A bucket can keep every version of its objects and remove old ones by rules
+([ADR-0107](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0107-bucket-versioning-and-lifecycle.md)).
+Set both in the console (**Storage → bucket → Settings**), through the API, or with any S3 client
+(`PutBucketVersioning`, `PutBucketLifecycleConfiguration`):
+
+```sh
+curl -X PUT "$OPNGW/api/v1/tenants/$TENANT/storage/buckets/media/versioning" \
+  -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"status": "Enabled"}'
+curl -X PUT "$OPNGW/api/v1/tenants/$TENANT/storage/buckets/media/lifecycle" \
+  -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"rules": [{"prefix": "tmp/", "expiration_days": 7, "noncurrent_days": 30}]}'
+aws --endpoint-url https://s3.example.com s3api list-object-versions --bucket media
+```
+
+- With versioning, overwriting or deleting keeps the previous version; `versionId` reads or
+  removes a specific one. Versioning can be suspended, not switched off again.
+- A rule applies to keys with its prefix: `expiration_days` deletes objects (behind a delete
+  marker with versioning), `noncurrent_days` removes old versions, `abort_upload_days` aborts
+  unfinished multipart uploads. Storage nodes apply the rules once an hour.
+- Every version counts toward the quota.
+- Needs storage nodes with opngw-storage 0.1.1 or later; older nodes answer `422`.
 
 ## Quotas
 

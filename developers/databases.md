@@ -170,3 +170,24 @@ console's **Databases** page or through `/api/v1/tenants/{tenant}/postgres/{inst
 and `…/imports`
 ([ADR-0080](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0080-postgresql-export-and-import.md)).
 External databases (`provider: external`) have no backups by opngw.
+
+## Minor upgrades of PostgreSQL
+
+Each PostgreSQL database keeps the image it runs, even after the installation's update brings a
+newer image for the same major version. An upgrade to the newer image is planned per database
+([ADR-0106](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0106-postgresql-minor-upgrades.md)):
+
+```sh
+curl "$OPNGW/api/v1/tenants/$TENANT/postgres/$INSTANCE/upgrades" \
+  -H "authorization: Bearer $TOKEN"     # current_image, configured_image, upgrade_available
+curl -X POST "$OPNGW/api/v1/tenants/$TENANT/postgres/$INSTANCE/upgrades" \
+  -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"confirm": "db", "at": "2026-12-06T03:00:00Z"}'
+```
+
+- `confirm` is the resource or database name; `at` (optional, up to 30 days ahead) plans it.
+- An export runs first and stays downloadable for seven days; if it fails, nothing changes.
+- Then the database restarts with the new image on the same data. If it does not come up within
+  15 minutes (or fails), the previous image runs again and the upgrade ends as `rolled_back`.
+- `DELETE …/upgrades/{id}` cancels an upgrade that has not started. Major versions are not
+  upgraded in place: export, create a database of the new version, import.
