@@ -5,3 +5,7 @@ items:
     href: shop.md
   - name: Help desk
     href: tickets.md
+  - name: Documents
+    href: documents.md
+  - name: Chat
+    href: chat.md

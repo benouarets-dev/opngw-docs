@@ -7,7 +7,7 @@ items:
     description: Describe applications in opngw.yaml, deploy them, and use databases, storage and APIs.
   - name: Demos
     href: demos/
-    description: Real applications on opngw, a shop and a help desk, with their manifests and code.
+    description: Real applications on opngw (a shop, a help desk, a document library and a chat) with their code.
   - name: Administrators
     href: administrators/
     description: Run tenants and organizations, sign-in, SSO, protection, certificates and audit.

@@ -8,7 +8,7 @@ tags: [overview, developers]
 
 This area is for people who build and ship applications and APIs on opngw. New here? Start with
 the [Quick start](../get-started/quickstart.md), and see the bindings at work in the
-[demos](../demos/index.md): a shop and a help desk with their manifests and code.
+[demos](../demos/index.md): a shop, a help desk, a document library and a chat with their code.
 
 ## Build and deploy
 

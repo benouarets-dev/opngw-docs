@@ -22,7 +22,7 @@ the areas in order.
 | --- | --- | --- |
 | `get-started/` | What opngw is, quick start, concepts | everyone |
 | `developers/` | Applications, `opngw.yaml`, data services, CLI, SDK, APIs | developers |
-| `demos/` | Real applications (shop, help desk) with excerpts from [opngw-demo](https://github.com/benouarets-dev/opngw-demo) | developers |
+| `demos/` | Real applications (shop, help desk, documents, chat) with excerpts from [opngw-demo](https://github.com/benouarets-dev/opngw-demo) | developers |
 | `administrators/` | Tenants, organizations, sign-in, protection, certificates, audit | administrators |
 | `self-hosting/` | Running opngw on your own servers: installation, nodes, backups, updates, security | operators |
 | `reference/` | Manifest schema, CLI commands, management API, error codes, limits | everyone |

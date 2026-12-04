@@ -1,6 +1,6 @@
 ---
 title: Demos
-description: Real applications on opngw - a shop, a help desk, document management and a realtime chat - with their manifests, code and deploy steps.
+description: Real applications on opngw - a shop, a help desk, a document library and a realtime chat - with their manifests, code and deploy steps.
 updated: 2026-12-04
 audience: developers
 tags: [demo, example, nextjs, isolates, workflows, durable-objects, bindings]
@@ -18,14 +18,18 @@ one folder per demo under `apps/`. Every excerpt on these pages is copied from t
 | --- | --- | --- |
 | [Shop](shop.md) | Storefront, cart, checkout, order tracking, admin | Next.js container, SQLite with Strata, KV, bucket, queue, workflow, cron, release step |
 | [Help desk](tickets.md) | Request form and API, inbox, conversation, SLAs, no e-mail | Next.js container, SQLite with Strata, bucket, KV, workflow with events, Durable Objects, service binding, cron, API keys |
+| [Documents](documents.md) | Folders, uploads, versions, search, processing, sharing | Next.js container, PostgreSQL with Strata and full-text search, bucket, KV, queue, worker and workflow containers, cron, secrets |
+| [Chat](chat.md) | Rooms, messages, presence, typing, archiving | Static export, isolate, Durable Objects with hibernating WebSockets, SQLite with Strata, workflow, cron, previews |
 
 ## How the demos are built
 
 - **Next.js runs in a container.** opngw's `nextjs` preset builds the app and starts
-  `npm start`; Server Actions and route handlers use the bindings through `@opngw/sdk`.
+  `npm start`; Server Actions and route handlers use the bindings through `@opngw/sdk`. The
+  chat's page is a static export served by the `static` preset.
 - **Isolates do the background work.** Queue consumers, cron handlers, workflows and Durable
   Objects are Workers-style modules, bundled with esbuild and run in workerd. They share the
-  domain code with the Next.js app.
+  domain code with the Next.js app. Where PostgreSQL is needed (documents), the pipeline is a
+  container instead: PostgreSQL bindings work in containers only.
 - **Strata for SQL.** The schema is TypeScript, migrations are generated SQL, and a release step
   applies them in every environment before new instances start.
 - **The UI comes from a registry.** The components are installed from
@@ -42,6 +46,8 @@ cd opngw-demo
 pnpm install
 pnpm dev:shop        # http://localhost:3100
 pnpm dev:tickets     # http://localhost:3200
+pnpm dev:documents   # http://localhost:3300
+pnpm dev:chat        # http://localhost:3400
 ```
 
 Without a runner, each demo builds its bindings itself: a SQLite file in `.dev/`, KV, queues and
