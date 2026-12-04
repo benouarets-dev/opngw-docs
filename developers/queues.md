@@ -133,6 +133,9 @@ http.ListenAndServe(":8080", &opngw.Invocations{
 - Messages are delivered in the order they were sent among those that are ready, so with
   `concurrency: 1` and no retries or delays a consumer sees them in order. There is no ordering
   guarantee otherwise.
+- A batch goes out as soon as it is due: when `batch_size` messages are ready, or when the oldest
+  ready message has waited `max_wait`. A send tells the dispatcher at once; messages that become
+  ready later (a delay, a retry's delay) are found within about 2 seconds.
 
 ## Pull consumers
 
