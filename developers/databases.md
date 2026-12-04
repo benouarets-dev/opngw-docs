@@ -127,10 +127,17 @@ are read-only unless `"write": true`, which needs `config:deploy`.
 | `POST …/databases/{id}/editor/query` | `{"sql", "write"}`; one statement |
 | `…/postgres/{instance}/editor/…` | The same for PostgreSQL (tables of `?schema=`, default `public`) |
 
-- SQLite: `403 read_only` for a write without `write`, `400 sql_error` for SQL errors.
+- Both engines answer the same way: `403 read_only` for a statement that would write without
+  `write`, `400 sql_error` for SQL errors. Pages of rows are ordered by the primary key, else by
+  the physical position (SQLite's `rowid`, PostgreSQL's `ctid`), and their columns carry the
+  table's declared types.
 - PostgreSQL takes `{"sql", "write", "role": "app" | "owner"}`. The statement runs in
   `BEGIN READ ONLY` and is rolled back unless `write`; errors carry `sqlstate` and `position`;
   `409 not_running` while the instance is down.
+
+In the console both engines share one editor: schemas and tables on the left, a table's rows
+(with their column types, sortable per page) or structure, or the SQL editor with the Write
+switch (and, for PostgreSQL, the role) on the right.
 
 ## Backups and point-in-time restore
 

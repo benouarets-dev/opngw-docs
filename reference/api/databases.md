@@ -23,7 +23,7 @@ management API; see the [API overview](index.md) for authentication and versions
 | `GET` | `/api/v1/tenants/{tenant}/databases/{id}/editor/schemas` | The schemas of a SQLite database: `main`. |
 | `GET` | `/api/v1/tenants/{tenant}/databases/{id}/editor/tables` | Tables and views of a SQLite database. |
 | `GET` | `/api/v1/tenants/{tenant}/databases/{id}/editor/tables/{schema}/{table}` | A SQLite table with its columns. |
-| `GET` | `/api/v1/tenants/{tenant}/databases/{id}/editor/tables/{schema}/{table}/rows` | A page of a SQLite table's rows, ordered by its primary key (or row id). |
+| `GET` | `/api/v1/tenants/{tenant}/databases/{id}/editor/tables/{schema}/{table}/rows` | A page of a SQLite table's rows, ordered by its primary key (or row id), with the columns' declared types. |
 | `POST` | `/api/v1/tenants/{tenant}/databases/{id}/restore` | Restores a database to a point in time from its backups; the database node applies it within seconds. Every change after that time is lost (it stays in older backups for a while). |
 | `GET` | `/api/v1/tenants/{tenant}/databases/{id}/tokens` | The tokens of a database (without secrets). |
 | `POST` | `/api/v1/tenants/{tenant}/databases/{id}/tokens` | Creates a token; the response holds the secret, which is not shown again. |
@@ -38,11 +38,11 @@ management API; see the [API overview](index.md) for authentication and versions
 | `GET` | `/api/v1/tenants/{tenant}/postgres/{instance}` | One instance. |
 | `DELETE` | `/api/v1/tenants/{tenant}/postgres/{instance}` | Removes a standalone database: its runner stops it. The body confirms with its name. Backups stay for their seven days; the data volume stays on the runner. A database that an environment binds cannot be removed (`409 in_use`). |
 | `POST` | `/api/v1/tenants/{tenant}/postgres/{instance}/connection` | The database, roles and passwords of a standalone database. Audited; needs `config:deploy`. |
-| `POST` | `/api/v1/tenants/{tenant}/postgres/{instance}/editor/query` | Runs one statement on a PostgreSQL instance: in `BEGIN READ ONLY` and rolled back unless `write`; as the application role unless `role: owner` (never the superuser). |
+| `POST` | `/api/v1/tenants/{tenant}/postgres/{instance}/editor/query` | Runs one statement on a PostgreSQL instance: in `BEGIN READ ONLY` and rolled back unless `write` (refused with `403 read_only` when it would write, as on SQLite); as the application role unless `role: owner` (never the superuser). |
 | `GET` | `/api/v1/tenants/{tenant}/postgres/{instance}/editor/schemas` | The schemas of a PostgreSQL instance (system schemas left out). |
 | `GET` | `/api/v1/tenants/{tenant}/postgres/{instance}/editor/tables` | Tables, views and materialized, foreign and partitioned tables of a PostgreSQL schema (`public` without `schema`). |
 | `GET` | `/api/v1/tenants/{tenant}/postgres/{instance}/editor/tables/{schema}/{table}` | A PostgreSQL table with its columns. |
-| `GET` | `/api/v1/tenants/{tenant}/postgres/{instance}/editor/tables/{schema}/{table}/rows` | A page of a PostgreSQL table's rows, ordered by its primary key when it has one. |
+| `GET` | `/api/v1/tenants/{tenant}/postgres/{instance}/editor/tables/{schema}/{table}/rows` | A page of a PostgreSQL table's rows, ordered by its primary key (or physical position), with the columns' declared types. |
 | `POST` | `/api/v1/tenants/{tenant}/postgres/{instance}/exports` | Exports the database in `pg_dump`'s custom format without interrupting it. The export runs on the instance's runner; poll the job and download the file within seven days. Gives all data away, so it needs `config:deploy` like a restore. |
 | `GET` | `/api/v1/tenants/{tenant}/postgres/{instance}/exports/{job}/download` | Downloads a finished export (`application/octet-stream`, `pg_restore` reads it), named `<application>-<environment>-<resource>-<time>.dump`. Audited. |
 | `POST` | `/api/v1/tenants/{tenant}/postgres/{instance}/imports` | Replaces the database with a dump: the body is the file, raw (`application/octet-stream`, at most 10 GiB), either `pg_dump -Fc` (custom format) or plain SQL. It is stored first; the import then runs on the instance's runner as the owner role into a new database that replaces the old one only if it succeeded. The state before stays reachable through a point-in-time restore. |
