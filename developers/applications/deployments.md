@@ -112,7 +112,7 @@ since output may contain personal data. API:
 ### Live in the console
 
 **Logs → Live** follows a component's output as it is written, and an unfinished deployment on
-**Deployments** shows its status, containers and build results as they change
+**Deployments** shows its status, containers and build output as they change
 ([ADR-0102](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0102-live-logs-and-health.md)).
 Both are server-sent event streams you can also read yourself:
 
@@ -125,8 +125,13 @@ curl -N -H "authorization: Bearer $TOKEN" \
   `{ component, replica, stream, time, text }`; the last 100 lines first, then new lines every
   two seconds. `event: error` ends it when the runner can't be reached; it ends after 30 minutes.
 - `…/deployments/{deployment}/events`: `event: deployment` with the deployment (status,
-  containers, builds) whenever it changes, until it succeeded, failed or was superseded. A build's
-  output arrives when the build ends.
+  containers, builds) whenever it changes, until it succeeded, failed or was superseded.
+  `event: build_output` carries a running build's output as it is written:
+  `{ build, component, reset, text, truncated, capped }`. Append `text` to what you have for the
+  build, or replace it when `reset` is true. Only the last 64 KiB and at most 1 MiB per build are
+  streamed: `truncated` means earlier output is missing, `capped` that live output stopped. The
+  stored end of the log (64 KiB) arrives with the build's result in `event: deployment`. Runners
+  send live output from agent 0.1.6 on; with older ones the output arrives when the build ends.
 
 ### Health
 
