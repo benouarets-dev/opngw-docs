@@ -167,15 +167,25 @@ delivered again; the queue's retries and dead-letter queue apply as for pushed b
 ## See queues and their deliveries
 
 Below `/api/v1/tenants/{tenant}/applications/{id}/environments/{environment}` (reading needs
-`config:read`, sending and purging `config:deploy`, audited):
+`config:read`, sending, purging and redriving `config:deploy`, audited):
 
 - `GET …/queues`: per queue the consumer, `ready`, `delayed`, `in_flight`, `total`, `bytes`, the
   oldest message, dead-lettered messages and failed deliveries among the recorded ones.
-- `GET …/queues/{name}/deliveries`: the newest batches (messages, acknowledged, retried,
-  dead-lettered, status, duration, error); the 100 newest per queue are kept.
-- `GET …/queues/{name}/messages?limit=`: messages in order, without delivering them.
+  `GET …/queues/{name}`: the same for one queue.
+- `GET …/queues/{name}/deliveries?limit=&cursor=`: the batches, newest first (messages,
+  acknowledged, retried, dead-lettered, status, duration, error); the 100 newest per queue are
+  kept.
+- `GET …/queues/{name}/messages?limit=&cursor=`: messages in order, without delivering them.
 - `POST …/queues/{name}/messages` with `{"body", "content_type", "delay_seconds"}`: send one.
 - `POST …/queues/{name}/purge`: delete every message of the queue.
+- `POST …/queues/{name}/redrive` with `{"ids": […]}` or `{}`: move messages from the dead-letter
+  queue of `{name}`'s consumer back to `{name}`, visible at once with their attempts reset.
+  Without `ids` every message moves; that is refused (`409 shared_dead_letter`) when several
+  queues share the dead-letter queue, since a message does not remember where it came from.
+  Messages keep their id and send time, so the queue's retention counts from the first send.
+
+Lists answer a page at a time: `limit` is 1–100 (default 50), and `cursor` from the answer
+fetches the next page until it is `null`.
 
 ## Bindings RPC
 
