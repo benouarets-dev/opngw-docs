@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: The essential settings of control.toml, including the platform API, sessions, ACME, user directories, mail, hosting and mobile app notifications.
+description: The essential settings of control.toml, including the platform API, sessions, ACME, user directories, mail, email sending, hosting and mobile app notifications.
 updated: 2026-12-04
 audience: operators
 tags: [configuration, control-toml, gateway-toml, settings]
@@ -173,6 +173,57 @@ host = "127.0.0.1"
 port = 1025
 security = "none"
 from = "no-reply@opngw.local"
+```
+
+## Email sending
+
+[Email sending](../developers/email.md) for applications
+([ADR-0108](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0108-email-sending.md))
+needs `[pki]` (DKIM keys are sealed with its vault) and an upstream SMTP relay that delivers the
+messages. Without `[email]` the email endpoints answer `503`.
+
+```toml title="control.toml"
+[email]
+spf = "include:spf.relay.example"   # the relay's SPF mechanisms, without v=spf1 and all
+# return_path = "opngw-bounce"      # label of each domain's envelope-sender subdomain
+# bounce_mx = "bounce.relay.example"  # optional MX for the return paths
+# helo = "control.example.com"      # EHLO name; default: the host of public_origin
+# rate_per_minute = 60              # messages per tenant and minute
+# queue_limit = 1000                # messages per tenant waiting
+# max_message_bytes = 1048576       # at most 5 MiB
+# max_recipients = 50               # to, cc and bcc together, at most 100
+
+[email.relay]
+host = "smtp.relay.example"
+port = 587
+security = "starttls"               # "tls" (usually 465), "starttls" (587), "none" for local development only
+username = "opngw"
+password_file = "/run/secrets/relay-password"
+# ca = "certs/relay-ca.pem"         # additional certificate authority
+```
+
+- **`spf`** ends up in every sending domain's return-path record as `v=spf1 <spf> -all`. Use
+  what your relay documents (`include:…`, or `ip4:`/`ip6:` ranges). Changing relays later means
+  every tenant updates that one record and verifies again.
+- **The relay** must accept mail for any sender domain from the control plane (an authenticated
+  account at a transactional mail provider, or your own MTA). opngw signs every message with the
+  domain's DKIM key before it hands it over; the relay must not rewrite headers or the body.
+- **The queue** is in the control plane's database: waiting messages survive a restart. Their
+  content is sealed and deleted once sent or failed; the delivery log keeps metadata for 30 days.
+- **Rate limits** are counted per control plane; with several control planes each allows
+  `rate_per_minute`.
+
+For development, point the relay at [Mailpit](https://mailpit.axllent.org) and see every signed
+message at `http://127.0.0.1:8025`:
+
+```toml title="control.toml"
+[email]
+spf = "ip4:127.0.0.1"
+
+[email.relay]
+host = "127.0.0.1"
+port = 1025
+security = "none"
 ```
 
 ## Hosted applications

@@ -37,6 +37,10 @@ items:
         href: durable-objects.md
       - name: SDK and Strata
         href: sdk.md
+  - name: Messaging
+    items:
+      - name: Send email
+        href: email.md
   - name: APIs and identity
     items:
       - name: Publish an API

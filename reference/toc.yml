@@ -29,6 +29,8 @@ items:
         href: api/databases.md
       - name: Registry
         href: api/registry.md
+      - name: Email
+        href: api/email.md
       - name: Logs
         href: api/logs.md
       - name: ACME

@@ -48,6 +48,7 @@ of your installation wins.
 | [storage](storage.md) | Object storage buckets and access keys |
 | [databases](databases.md) | SQLite databases and tokens, managed PostgreSQL |
 | [registry](registry.md) | Image registries of the organizations |
+| [email](email.md) | Email sending: domains, sending keys, messages |
 | [logs](logs.md) | Traffic log, retention periods and log export |
 | [sso](sso.md) | Console single sign-on and SCIM |
 | [user directories](user-directories.md) | User directories, applications and people |
@@ -60,6 +61,7 @@ of your installation wins.
 | Consoles | Session cookie after a passkey or SSO sign-in |
 | CLI on your machine | Browser login with `opngw login` (device code, RFC 8628) |
 | Pipelines and automation | Management token `opngw_pat_…` as `Authorization: Bearer` |
+| Applications sending email | Sending key `opngw_mail_…` as `Authorization: Bearer`; reaches only `…/email/messages` of its tenant ([Send email](../../developers/email.md)) |
 
 Create management tokens in the tenant console under **Settings → API tokens**: choose the tenant,
 the scopes and a lifetime of 1–365 days. The token is shown once. A token works for its tenant
