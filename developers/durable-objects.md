@@ -148,73 +148,73 @@ app.use(opngwMiddleware({ objects: { Counter } }))
 package main
 
 import (
-	"context"
-	"fmt"
-	"log"
-	"net/http"
-	"time"
+    "context"
+    "fmt"
+    "log"
+    "net/http"
+    "time"
 
-	opngw "github.com/benouarets-dev/opngw-sdk"
-	"github.com/benouarets-dev/opngw-sdk/objects"
+    opngw "github.com/benouarets-dev/opngw-sdk"
+    "github.com/benouarets-dev/opngw-sdk/objects"
 )
 
 type Counter struct {
-	state *objects.State
-	env   *opngw.Env
+    state *objects.State
+    env   *opngw.Env
 }
 
 func NewCounter(state *objects.State, env *opngw.Env) objects.DurableObject {
-	// An error here resets the object and fails the event that constructed it.
-	state.BlockConcurrencyWhile(func() error {
-		_, err := state.Storage.SQL.Exec("CREATE TABLE IF NOT EXISTS hits (at INTEGER)")
-		return err
-	})
-	return &Counter{state: state, env: env}
+    // An error here resets the object and fails the event that constructed it.
+    state.BlockConcurrencyWhile(func() error {
+        _, err := state.Storage.SQL.Exec("CREATE TABLE IF NOT EXISTS hits (at INTEGER)")
+        return err
+    })
+    return &Counter{state: state, env: env}
 }
 
 // Increment is the RPC method "increment" (exported methods, first letter lowercased).
 func (c *Counter) Increment(ctx context.Context, by int) (int, error) {
-	var count int
-	if _, err := c.state.Storage.Get("count", &count); err != nil {
-		return 0, err
-	}
-	count += by
-	if err := c.state.Storage.Put("count", count); err != nil {
-		return 0, err
-	}
-	if _, err := c.state.Storage.SQL.Exec("INSERT INTO hits VALUES (?)", time.Now().UnixMilli()); err != nil {
-		return 0, err
-	}
-	alarm, err := c.state.Storage.GetAlarm()
-	if err == nil && alarm == nil {
-		err = c.state.Storage.SetAlarm(time.Now().Add(time.Hour))
-	}
-	return count, err
+    var count int
+    if _, err := c.state.Storage.Get("count", &count); err != nil {
+        return 0, err
+    }
+    count += by
+    if err := c.state.Storage.Put("count", count); err != nil {
+        return 0, err
+    }
+    if _, err := c.state.Storage.SQL.Exec("INSERT INTO hits VALUES (?)", time.Now().UnixMilli()); err != nil {
+        return 0, err
+    }
+    alarm, err := c.state.Storage.GetAlarm()
+    if err == nil && alarm == nil {
+        err = c.state.Storage.SetAlarm(time.Now().Add(time.Hour))
+    }
+    return count, err
 }
 
 func (c *Counter) Fetch(w http.ResponseWriter, r *http.Request) {
-	var count int
-	if _, err := c.state.Storage.Get("count", &count); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	fmt.Fprint(w, count)
+    var count int
+    if _, err := c.state.Storage.Get("count", &count); err != nil {
+        http.Error(w, err.Error(), http.StatusInternalServerError)
+        return
+    }
+    fmt.Fprint(w, count)
 }
 
 func (c *Counter) Alarm(ctx context.Context, info objects.AlarmInfo) error {
-	_, err := c.state.Storage.SQL.Exec("DELETE FROM hits WHERE at < ?",
-		time.Now().Add(-24*time.Hour).UnixMilli())
-	return err
+    _, err := c.state.Storage.SQL.Exec("DELETE FROM hits WHERE at < ?",
+        time.Now().Add(-24*time.Hour).UnixMilli())
+    return err
 }
 
 func main() {
-	env, err := opngw.FromEnv()
-	if err != nil {
-		log.Fatal(err)
-	}
-	classes := objects.New(env).Register("Counter", NewCounter)
-	app := http.NewServeMux()
-	log.Fatal(http.ListenAndServe(":8080", &opngw.Invocations{Objects: classes, Next: app}))
+    env, err := opngw.FromEnv()
+    if err != nil {
+        log.Fatal(err)
+    }
+    classes := objects.New(env).Register("Counter", NewCounter)
+    app := http.NewServeMux()
+    log.Fatal(http.ListenAndServe(":8080", &opngw.Invocations{Objects: classes, Next: app}))
 }
 ```
 
@@ -371,21 +371,21 @@ const again = counters.get(counters.idFromString(fresh.toString()))
 ```go example
 counters, err := env.DurableObject("counters")
 if err != nil {
-	return err
+    return err
 }
 
 stub := counters.GetByName("visits")
 res, err := stub.Call(ctx, "increment", 1) // *opngw.RPCResult
 var objErr *opngw.ObjectError
 if errors.As(err, &objErr) {
-	// A method that threw: objErr.Name and objErr.Message are the remote ones.
-	return fmt.Errorf("increment: %s: %s", objErr.Name, objErr.Message)
+    // A method that threw: objErr.Name and objErr.Message are the remote ones.
+    return fmt.Errorf("increment: %s: %s", objErr.Name, objErr.Message)
 } else if err != nil {
-	return err // the call itself failed (*opngw.Error, e.g. opngw.ErrUnavailable)
+    return err // the call itself failed (*opngw.Error, e.g. opngw.ErrUnavailable)
 }
 var count int
 if err := res.Decode(&count); err != nil { // or res.Raw() for the JSON
-	return err
+    return err
 }
 req, _ := http.NewRequestWithContext(ctx, "GET", "https://counter/stats?day=today", nil)
 page, err := stub.Fetch(req)
@@ -504,36 +504,36 @@ export class ChatRoom extends DurableObject {
 type ChatRoom struct{ state *objects.State }
 
 func (c *ChatRoom) Fetch(w http.ResponseWriter, r *http.Request) {
-	user := r.URL.Query().Get("user")
-	ws, err := c.state.AcceptWebSocket(w, r, "room") // writes the 101
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	if err := ws.SerializeAttachment(map[string]string{"user": user}); err != nil {
-		ws.Close(1011, err.Error())
-	}
+    user := r.URL.Query().Get("user")
+    ws, err := c.state.AcceptWebSocket(w, r, "room") // writes the 101
+    if err != nil {
+        http.Error(w, err.Error(), http.StatusBadRequest)
+        return
+    }
+    if err := ws.SerializeAttachment(map[string]string{"user": user}); err != nil {
+        ws.Close(1011, err.Error())
+    }
 }
 
 func (c *ChatRoom) WebSocketMessage(ctx context.Context, ws *objects.WebSocket, message objects.Message) error {
-	var who struct{ User string }
-	if err := ws.DeserializeAttachment(&who); err != nil {
-		return err
-	}
-	peers, err := c.state.GetWebSockets("room")
-	if err != nil {
-		return err
-	}
-	for _, peer := range peers {
-		if err := peer.Send(who.User + ": " + message.Text()); err != nil {
-			return err
-		}
-	}
-	return nil
+    var who struct{ User string }
+    if err := ws.DeserializeAttachment(&who); err != nil {
+        return err
+    }
+    peers, err := c.state.GetWebSockets("room")
+    if err != nil {
+        return err
+    }
+    for _, peer := range peers {
+        if err := peer.Send(who.User + ": " + message.Text()); err != nil {
+            return err
+        }
+    }
+    return nil
 }
 
 func (c *ChatRoom) WebSocketClose(ctx context.Context, ws *objects.WebSocket, code int, reason string, wasClean bool) error {
-	return ws.Close(code, "bye")
+    return ws.Close(code, "bye")
 }
 ```
 
