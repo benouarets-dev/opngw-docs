@@ -638,6 +638,13 @@ What differs:
 - **The class host** runs the component's image, command, variables and secrets with
   `OPNGW_OBJECT_HOST=1` set (skip work there that only serving replicas need), as user 65534 with
   a read-only root file system, never scaled, never reached by a route.
+- **While the environment sleeps** (`scale_to_zero`), its replicas stop and the class host keeps
+  running for the runner's class host idle time (`OPNGW_CLASS_HOST_IDLE`, default 30 minutes)
+  after the last event of its objects, then stops too. It starts again 15 s before an alarm is
+  due (the alarm fires while the environment sleeps) and for an event from a component that does
+  not sleep (the event waits for the cold start of your runtime, at most 30 s); a request through
+  the gateway wakes the whole environment. Storage stays on disk throughout. The hosts endpoint
+  reports such a host `asleep`.
 
 ## How it runs
 

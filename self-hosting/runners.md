@@ -60,6 +60,7 @@ opngw-agent run \
 | `--workerd-image` | none | The `workerd` image (pinned by digest) for isolate hosts (also `OPNGW_WORKERD_IMAGE`); without it the runner hosts no isolates. `install.sh` pins the release's image. |
 | `--bindings-volume` | none | Docker name of the volume at `--bindings-dir` (also `OPNGW_BINDINGS_VOLUME`; `opngw_bindings` in the compose file); isolate hosts mount its `sockets/<tenant>` for their bindings |
 | `--isolate-host-idle` | `30m` | How long a tenant's isolate host keeps running after all its isolates went to sleep (scale to zero); `90s`, `30m`, `2h`, or `0` to stop it at once (also `OPNGW_ISOLATE_HOST_IDLE`). See [Isolate hosts](#isolate-hosts). |
+| `--class-host-idle` | `30m` | How long the class host of a container component (its Durable Object classes) keeps running while its environment sleeps, after the last event of its objects; it starts again for the next event and 15 s before an alarm (`90s`, `30m`, `2h`; at least 10 s after it started; also `OPNGW_CLASS_HOST_IDLE`, agent 0.1.6). See [Durable Objects](../developers/durable-objects.md#how-it-runs). |
 | `--pretty` | off | Human-readable logs instead of JSON |
 
 On a single host with opngw and the runner together, keep `--publish-address 127.0.0.1`.
