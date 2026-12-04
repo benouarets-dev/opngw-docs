@@ -53,8 +53,8 @@ Create an application with PostgreSQL or without a database through the API with
 `"starter": {"name", "kind", "database": "postgres" | "none"}`.
 
 > [!NOTE]
-> Until database branching arrives, [pull request previews](previews.md) refuse an application's
-> own SQLite databases. An application that needs previews now starts with `"database": "none"`.
+> [Pull request previews](previews.md#database-branches) get a branch of each database: by default
+> its schema and migration history, with `branch: copy` every row.
 
 ## SQLite
 

@@ -20,6 +20,9 @@ These limits are built into opngw. Some can be changed by the operator; the page
 | CPU per container | 10m–64 cores |
 | Isolate memory | 16Mi–512Mi, default 128Mi |
 | Release step | default 10 minutes, at most 1 hour |
+| Previews with database branches | 10 per application |
+| Database branch ready | SQLite 10 minutes, PostgreSQL 60 minutes |
+| PostgreSQL `branch: copy` | base database at most 5 GiB |
 | Workflow retries | at most 10 |
 | Retries of one workflow step | at most 100; at least 1 s between attempts |
 | Calls of one workflow instance | at most 10,000 |

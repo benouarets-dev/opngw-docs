@@ -139,6 +139,7 @@ Provided in component values: `${OPNGW_IDENTITY_AUDIENCE}`, `${OPNGW_APPLICATION
 | `database` | `postgres` | Binds the tenant's standalone database of that name |
 | `grants` | `postgres` run by opngw | `explicit`: the application role gets no rights on the owner's objects |
 | `owner` | `postgres` run by opngw | `bypass-rls`: the owner role bypasses row-level security |
+| `branch` | `sqlite`, `postgres` run by opngw | What a preview's [branch](../developers/previews.md#database-branches) gets: `schema` (default), `copy` or `empty` |
 | `directory` | `oidc` | User directory by name; default: the application's name |
 | `domain` | `oidc` | Domain of a directory opngw creates |
 | `component` | `oidc` | Component whose route hosts become redirect URIs |
