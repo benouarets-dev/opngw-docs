@@ -109,6 +109,31 @@ export default {
 - **Limits:** at most 16 resources per manifest; an environment's objects share the hosting
   component's memory (`resources.memory`) and CPU; there is no limit per object.
 
+## Backups and restore
+
+- **Every 15 minutes** (the installation's `[hosting] objects_backup_minutes`) the runner backs up
+  the objects that changed since the last backup into the installation's backup bucket on its
+  storage nodes. It copies them while they run, one consistent state per object, without
+  stopping the environment; nothing is written when nothing changed. Backups are kept seven days,
+  the two newest always.
+- **On demand:** `POST /api/v1/tenants/{tenant}/applications/{id}/environments/{environment}/objects/backups`
+  (the runner takes it within 15 s and always writes a backup), for example before a risky
+  deployment.
+- **See them:** `GET …/environments/{environment}/objects` (the runner that holds the objects,
+  whether it is available, the last backup's time and error) and `GET …/objects/backups`
+  (`id`, `taken_at`, `files`, `bytes`, `uploaded_bytes`; objects unchanged since an earlier
+  backup are not uploaded again).
+- **Restore:** `POST …/environments/{environment}/objects/restore` with
+  `{"backup": "<id>"}` (or `"latest"`, the default) rolls the environment out again; the runner
+  stops the environment's object host, puts the backup in place and starts it. Every change after
+  the backup is lost, and an alarm that fired after the backup can fire again.
+- **When the runner is gone:** deployments fail with `409 object_storage_unavailable` once its
+  node was removed (or its approval revoked). The same call then moves the environment to
+  another runner (`"runner": "<node id>"`, or the one with the fewest workloads) and restores the
+  backup there; `"backup": "none"` starts the objects empty instead. Nothing moves by itself: a
+  runner that is only unreachable may come back with newer data, so an operator decides. While
+  the runner is still approved, a move is refused with `409 object_storage_available`.
+
 > [!NOTE]
-> Objects live on one runner's disk. Backups of objects to the storage nodes, and a restore onto
-> another runner, are the next step; until then back up the runner's `objects` volume.
+> A runner lost between two backups loses the changes since the last one: at most the backup
+> interval (15 minutes by default). Back up on demand before work you might want to undo.
