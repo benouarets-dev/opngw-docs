@@ -82,6 +82,10 @@ The body starts with an introduction paragraph, then `##` sections. Do not repea
   A file name goes into the info string: ` ```yaml title="opngw.yaml" `.
 - Code tabs: adjacent code blocks that each carry `tab="Label"` in their info string become one
   tab group, for example ` ```ts tab="Node.js" ` followed by ` ```python tab="Python" `.
+- Examples in several languages: adjacent code blocks flagged `example` (` ```ts example `,
+  ` ```go example `, ` ```py example `) render as language tabs labelled by their language. The
+  reader's language is remembered and switches every example on the page at once, so give each
+  example in every language the SDK supports.
 - Package-manager commands: a block with the info string `sh npm` holding npm-style commands
   (`npm install <pkg>`, `npx <cmd>`, `npm run <script>`, `npm create <x>`) renders as
   pnpm | npm | yarn | bun tabs with the commands converted. Do not combine it with `tab=` or
