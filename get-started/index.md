@@ -46,6 +46,11 @@ client ──HTTPS + API key or token──▶ gateway ──signed identity─�
 
 Exact fields, commands and endpoints are in the [Reference](../reference/index.md).
 
+> [!TIP]
+> Building on opngw's databases? [Strata](https://strata.opngw.com), the opngw ORM, has its own
+> documentation at **strata.opngw.com**: typed schemas, queries and migrations for SQLite and
+> PostgreSQL, shared between TypeScript and Go.
+
 ## Defaults that always hold
 
 1. **Denied by default.** Every route states who may call it. Public access is an explicit choice.

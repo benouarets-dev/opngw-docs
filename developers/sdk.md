@@ -14,6 +14,9 @@ own, independently of opngw:
 | `@opngw/sdk`, the Go module `github.com/benouarets-dev/opngw-sdk` and `opngw-sdk` on PyPI | The client for an environment's bindings, modelled on the `env` of Cloudflare Workers: SQLite like D1, buckets like R2, PostgreSQL like Hyperdrive, service bindings; handlers for cron triggers and durable workflows | [opngw-sdk](https://github.com/benouarets-dev/opngw-sdk) |
 | `@opngw/strata` | The opngw ORM: schema as TypeScript code, typed queries, relational queries and generated SQL migrations for SQLite and PostgreSQL; typed Go code from the same schema | [opngw-strata](https://github.com/benouarets-dev/opngw-strata) |
 
+Strata has its own documentation at **[strata.opngw.com](https://strata.opngw.com)**: schemas,
+queries, relations, migrations, tenancy and Go code generation.
+
 > [!NOTE]
 > Both packages are at version 0.1. The SDK exists for TypeScript/JavaScript, Go and Python;
 > Rust, .NET and Java come later. The repositories' READMEs are the full reference.

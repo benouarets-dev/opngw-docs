@@ -30,6 +30,7 @@ the [Quick start](../get-started/quickstart.md).
 | [Databases](databases.md) | SQLite query API, PostgreSQL, editor, backups and restore |
 | [Object storage](storage.md) | S3-compatible buckets and access keys |
 | [SDK and Strata](sdk.md) | `@opngw/sdk` and the Strata ORM |
+| [Strata documentation](https://strata.opngw.com) | The ORM's own site: schemas, queries, migrations, Go code generation |
 
 ## APIs and identity
 
