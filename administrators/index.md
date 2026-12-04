@@ -25,6 +25,7 @@ If you are new to opngw, read [Concepts](../get-started/concepts.md) first.
 - [Provisioning with SCIM 2.0](scim.md): let the identity provider create and deactivate console
   members.
 - [Mobile app](mobile-app.md): sign in to the opngw app and choose notifications.
+- [Usage and billing](usage-and-billing.md): metering, plans, Stripe or Mollie, invoices and dunning.
 
 ## Sign-in for your applications
 

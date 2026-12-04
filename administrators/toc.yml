@@ -13,6 +13,8 @@ items:
         href: scim.md
       - name: Mobile app
         href: mobile-app.md
+      - name: Usage and billing
+        href: usage-and-billing.md
   - name: Sign-in for applications
     items:
       - name: User directories

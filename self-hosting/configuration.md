@@ -191,6 +191,24 @@ security = "none"
 from = "no-reply@opngw.local"
 ```
 
+## Usage and billing
+
+[Usage and billing](../administrators/usage-and-billing.md)
+([ADR-0110](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0110-usage-and-billing.md))
+has no `control.toml` section: the switch, the plans and the payment provider live in the database
+and are set in the platform console.
+
+- Metering needs nothing: gateways report requests and bytes per tenant and day with their usage
+  report (older gateways report none, older control planes ignore them).
+- Provider credentials are sealed with the PKI master key, so connecting Stripe or Mollie needs
+  `[pki]`.
+- Webhooks arrive at `/api/billing/webhook/<token>` on the tenant console (`public_origin`), which
+  passes them to the control plane like GitHub's; the console must be reachable from the provider.
+  Mollie refuses webhook URLs on `localhost`, so development installations do not get Mollie
+  webhooks.
+- The control plane calls `https://api.stripe.com` or `https://api.mollie.com`; allow outbound HTTPS
+  there.
+
 ## Email sending
 
 [Email sending](../developers/email.md) for applications
