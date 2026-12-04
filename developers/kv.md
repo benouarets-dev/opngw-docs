@@ -108,8 +108,10 @@ curl -X PUT -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: applicatio
 curl -X DELETE -H "authorization: Bearer $OPNGW_TOKEN" "$BASE/kv/config/values/flags"
 ```
 
-A value comes back as `text` (when it is UTF-8) and `base64`; send binary values as
-`{"base64": "…"}`. The namespace's database also appears under **Hosting → Databases** with the
+A value comes back as `text` (when it is UTF-8) and `base64`, with `metadata` and `expiration`
+(seconds since the epoch); send binary values as `{"base64": "…"}`. A put expires the key after
+`expiration_ttl` seconds or at `expiration` (seconds since the epoch), at least 60 seconds ahead
+and not both, as `put` does in code. The namespace's database also appears under **Hosting → Databases** with the
 kind `kv`.
 
 ## Bindings RPC
