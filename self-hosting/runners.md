@@ -72,14 +72,15 @@ process per tenant, the tenant's isolate host
 
 When an environment with [scale to zero](../developers/applications/environments.md#scale-to-zero)
 goes to sleep, its isolates stay loaded in the host and only stop getting requests, so the next
-request wakes them in milliseconds without starting anything. The host itself stops once all of
-its isolates have slept for `--isolate-host-idle`; the next wake then starts a new host, which
-takes about a second.
+request wakes them in milliseconds without starting anything (measured: 13 ms through the
+gateway, against about 0.6 s for a container). The host itself stops once all of its isolates
+have slept for `--isolate-host-idle`; the next wake then starts a new host, which takes about a
+second.
 
-A warm host costs the memory of the workerd process and of its loaded isolates (about 2 MiB for
-a small worker, plus what its code keeps in memory). Lower `--isolate-host-idle` on a runner
-that is short of memory and has many tenants whose isolates sleep; raise it where wake latency
-matters more.
+A warm host costs about 10 MiB for the workerd process plus about 2 MiB per loaded small
+isolate (asleep or not), plus whatever their code keeps in memory. Lower `--isolate-host-idle`
+on a runner that is short of memory and has many tenants whose isolates sleep; raise it where
+wake latency matters more.
 
 ## Host firewall
 
