@@ -90,7 +90,10 @@ export default {
 - **One place per environment.** An environment with Durable Objects runs its isolates in a
   workerd process of its own on one runner. workerd keeps one instance per object id, and the
   environment stays on the runner that holds its objects: a later deployment goes there, and is
-  refused with `409 object_storage_unavailable` if that runner was removed.
+  refused with `409 object_storage_unavailable` if that runner was removed. The console's
+  Durable Objects page, and `object_storage` of each environment in
+  `GET /api/v1/tenants/{tenant}/applications/{id}/environments`, show that runner (`runner`,
+  `runner_name`, `available`) and the environment's `directory` in its `objects` volume.
 - **Storage** is one SQLite file per object on the runner's disk (the `objects` volume). A write
   is committed before the object's answer leaves it.
 - **Deployments restart the objects.** A new version of the environment's isolates stops the old

@@ -280,3 +280,10 @@ With bindings or PostgreSQL, every component also gets (runners from agent 0.1.5
 
 Prefer the [SDK](sdk.md) (`env.<name>`) over hand-written calls. Native drivers (S3 SDKs,
 PostgreSQL drivers, HTTP clients for the SQLite query API) work through the same names.
+
+Bindings belong to the environment, not to one component: every component gets all of them,
+Durable Object namespaces every isolate component. The application view of the API shows this
+for each resource as `reach` (`environment`, `isolates`, or `variables` for resources such as an
+external database that only the components referring to them use) with the components in
+`reachable_by`; each component lists what it can reach in `reaches`. `used_by` and a
+component's `bindings` stay the references through variables and secrets.
