@@ -246,27 +246,27 @@ file, so edit it like any [manifest](manifest.md). Delete it to go back to the t
 | Wrangler | On opngw | Notes |
 | --- | --- | --- |
 | `d1_databases` | [SQLite database](../databases.md) per environment, `env.<binding>` with the D1 API | `migrations_dir` is applied automatically before the first request of every new version, in name order, tracked in `d1_migrations` (or `migrations_table`); no `wrangler d1 migrations apply` |
-| `r2_buckets` | [Bucket](../storage.md), the R2 API with ranges, conditionals, metadata and multipart uploads | `jurisdiction` is ignored (warning [`not_enforced`](../../reference/index.md)) |
+| `r2_buckets` | [Bucket](../storage.md), the R2 API with ranges, conditionals, metadata and multipart uploads | `jurisdiction` is ignored (warning [`not_enforced`](../../reference/wrangler.md#not_enforced)) |
 | `kv_namespaces` | [KV namespace](../kv.md) with `get`, `getWithMetadata`, `put`, `delete`, `list` | Strongly consistent |
 | `queues.producers`, `queues.consumers` | [Queue](../queues.md) with `send` and `sendBatch`; consumers become queue triggers | Batch size, wait, retries, dead letter queue, retry delay and concurrency carry over; `type: http_pull` is a pull consumer |
-| `durable_objects` + `migrations` | [Durable Objects](../durable-objects.md) hosted by the worker: SQLite storage, alarms, WebSocket hibernation | `renamed_classes`, `transferred_classes` ([`durable_object_migration`](../../reference/index.md)) and `script_name` of another Worker ([`cross_script_object`](../../reference/index.md)) are refused |
+| `durable_objects` + `migrations` | [Durable Objects](../durable-objects.md) hosted by the worker: SQLite storage, alarms, WebSocket hibernation | `renamed_classes`, `transferred_classes` ([`durable_object_migration`](../../reference/wrangler.md#durable_object_migration)) and `script_name` of another Worker ([`cross_script_object`](../../reference/wrangler.md#cross_script_object)) are refused |
 | `workflows` | [Workflow](workflows.md) component running the exported `WorkflowEntrypoint` class: `step.do`, `step.sleep`, `step.sleepUntil`, `step.waitForEvent`, `NonRetryableError` | Same bundle as the worker |
-| `services` | Service binding to the application of that name (`fetch`) | `entrypoint` is refused ([`named_entrypoint`](../../reference/index.md)); RPC to a `WorkerEntrypoint` throws `unsupported_in_opngw` |
+| `services` | Service binding to the application of that name (`fetch`) | `entrypoint` is refused ([`named_entrypoint`](../../reference/wrangler.md#named_entrypoint)); RPC to a `WorkerEntrypoint` throws `unsupported_in_opngw` |
 | `hyperdrive` | A PostgreSQL instance of the environment through workerd's `hyperdrive` binding | |
-| `triggers.crons` | [Cron triggers](workflows.md#cron-triggers), `scheduled()` as on Workers | At most 8 ([`too_many`](../../reference/index.md)) |
-| `assets` | Served by the runner before the Worker: `html_handling`, `not_found_handling` (`404-page`, `single-page-application`), `run_worker_first`, `_headers`, `_redirects`, ETags | At most 20 000 files and 25 MiB per file; Workers Sites (`site`) are refused ([`workers_sites`](../../reference/index.md)) |
+| `triggers.crons` | [Cron triggers](workflows.md#cron-triggers), `scheduled()` as on Workers | At most 8 ([`too_many`](../../reference/wrangler.md#too_many)) |
+| `assets` | Served by the runner before the Worker: `html_handling`, `not_found_handling` (`404-page`, `single-page-application`), `run_worker_first`, `_headers`, `_redirects`, ETags | At most 20 000 files and 25 MiB per file; Workers Sites (`site`) are refused ([`workers_sites`](../../reference/wrangler.md#workers_sites)) |
 | `vars` | Variables of the component; numbers, booleans, objects and arrays arrive as values | `[env.<name>].vars` override per environment |
-| `secrets.required` | [Secrets](secrets-and-settings.md) asked for per environment | Names in `.dev.vars.example` are a note ([`secret_names`](../../reference/index.md)), never values |
-| `routes`, `route` | Routes with host and prefix; `*.example.com/*` is a wildcard host | Any other `*` is refused ([`route_pattern`](../../reference/index.md)); without routes the console's or `--host`'s host is used |
-| `compatibility_date`, `compatibility_flags` | Passed to workerd unchanged | A missing date is an error ([`missing_compatibility_date`](../../reference/index.md)); a date newer than opngw's workerd runs at workerd's date ([`compatibility_date_clamped`](../../reference/index.md)); unknown and experimental flags are errors |
+| `secrets.required` | [Secrets](secrets-and-settings.md) asked for per environment | Names in `.dev.vars.example` are a note ([`secret_names`](../../reference/wrangler.md#secret_names)), never values |
+| `routes`, `route` | Routes with host and prefix; `*.example.com/*` is a wildcard host | Any other `*` is refused ([`route_pattern`](../../reference/wrangler.md#route_pattern)); without routes the console's or `--host`'s host is used |
+| `compatibility_date`, `compatibility_flags` | Passed to workerd unchanged | A missing date is an error ([`missing_compatibility_date`](../../reference/wrangler.md#missing_compatibility_date)); a date newer than opngw's workerd runs at workerd's date ([`compatibility_date_clamped`](../../reference/wrangler.md#compatibility_date_clamped)); unknown and experimental flags are errors |
 | `[env.<name>]` | An [environment](environments.md) of the application | Deployed with `opngw deploy --env <name>` or the API; bindings are the union by name |
 | `email()` handler | The worker is called for mail that an [email routing](../email.md#handle-mail-in-your-application) rule with the action `worker` sends to its application | Every Worker with `main` declares `triggers.email` |
-| `send_email` | Refused until the email binding exists ([`unsupported_binding`](../../reference/index.md)) | Send through the [email API](../email.md) instead |
-| `limits.cpu_ms` | Not enforced ([`not_enforced`](../../reference/index.md)) | A stalled isolate host is replaced by the watchdog |
-| `observability`, `logpush`, `placement`, `usage_model`, `account_id`, `workers_dev` with routes, … | No effect ([`no_effect`](../../reference/index.md)) | Logs are in `opngw logs` |
-| `ai`, `vectorize`, `browser`, `images`, `analytics_engine_datasets`, `dispatch_namespaces`, `mtls_certificates`, `pipelines`, `secrets_store_secrets`, `ratelimits`, `containers`, `version_metadata`, `worker_loaders`, `vpc_services`, `media`, `tail_consumers`, `unsafe` | Refused ([`unsupported_binding`](../../reference/index.md)) | The message names what opngw has instead, if anything |
-| `node_compat: true` | Refused ([`node_compat_legacy`](../../reference/index.md)) | Use the `nodejs_compat` flag |
-| `wasm_modules`, `text_blobs`, `data_blobs`, service-worker syntax | Refused ([`service_worker_format`](../../reference/index.md)) | Use ES modules with `export default` |
+| `send_email` | Refused until the email binding exists ([`unsupported_binding`](../../reference/wrangler.md#unsupported_binding)) | Send through the [email API](../email.md) instead |
+| `limits.cpu_ms` | Not enforced ([`not_enforced`](../../reference/wrangler.md#not_enforced)) | A stalled isolate host is replaced by the watchdog |
+| `observability`, `logpush`, `placement`, `usage_model`, `account_id`, `workers_dev` with routes, … | No effect ([`no_effect`](../../reference/wrangler.md#no_effect)) | Logs are in `opngw logs` |
+| `ai`, `vectorize`, `browser`, `images`, `analytics_engine_datasets`, `dispatch_namespaces`, `mtls_certificates`, `pipelines`, `secrets_store_secrets`, `ratelimits`, `containers`, `version_metadata`, `worker_loaders`, `vpc_services`, `media`, `tail_consumers`, `unsafe` | Refused ([`unsupported_binding`](../../reference/wrangler.md#unsupported_binding)) | The message names what opngw has instead, if anything |
+| `node_compat: true` | Refused ([`node_compat_legacy`](../../reference/wrangler.md#node_compat_legacy)) | Use the `nodejs_compat` flag |
+| `wasm_modules`, `text_blobs`, `data_blobs`, service-worker syntax | Refused ([`service_worker_format`](../../reference/wrangler.md#service_worker_format)) | Use ES modules with `export default` |
 
 ### Frameworks
 
@@ -305,14 +305,14 @@ Every diagnostic has a level, the key path, a code and a link to the code's entr
 
 - **Errors** refuse the translation: the console disables **Create**, `opngw deploy` and
   `opngw link` stop, and a deployment answers `422 wrangler_unsupported`. Besides the codes in the
-  table above: [`no_wrangler_config`](../../reference/index.md) (neither `opngw.yaml` nor a
-  Wrangler file), [`invalid_config`](../../reference/index.md) (the file does not parse, with line
-  and column), [`unknown_compatibility_flag`](../../reference/index.md),
-  [`experimental_compatibility_flag`](../../reference/index.md) and
-  [`binding_conflict`](../../reference/index.md) (one binding name for two kinds, or used twice).
-- **Warnings** are shown and do not stop anything: [`not_enforced`](../../reference/index.md),
-  [`no_route`](../../reference/index.md), [`compatibility_date_clamped`](../../reference/index.md)
-  and [`unknown_key`](../../reference/index.md) (a key Wrangler does not know either, usually a
+  table above: [`no_wrangler_config`](../../reference/wrangler.md#no_wrangler_config) (neither `opngw.yaml` nor a
+  Wrangler file), [`invalid_config`](../../reference/wrangler.md#invalid_config) (the file does not parse, with line
+  and column), [`unknown_compatibility_flag`](../../reference/wrangler.md#unknown_compatibility_flag),
+  [`experimental_compatibility_flag`](../../reference/wrangler.md#experimental_compatibility_flag) and
+  [`binding_conflict`](../../reference/wrangler.md#binding_conflict) (one binding name for two kinds, or used twice).
+- **Warnings** are shown and do not stop anything: [`not_enforced`](../../reference/wrangler.md#not_enforced),
+  [`no_route`](../../reference/wrangler.md#no_route), [`compatibility_date_clamped`](../../reference/wrangler.md#compatibility_date_clamped)
+  and [`unknown_key`](../../reference/wrangler.md#unknown_key) (a key Wrangler does not know either, usually a
   typo).
-- **Notes** (`info`) explain what was left out: [`no_effect`](../../reference/index.md) and
-  [`secret_names`](../../reference/index.md).
+- **Notes** (`info`) explain what was left out: [`no_effect`](../../reference/wrangler.md#no_effect) and
+  [`secret_names`](../../reference/wrangler.md#secret_names).
