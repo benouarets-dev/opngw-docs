@@ -29,6 +29,10 @@ items:
         href: databases.md
       - name: Object storage
         href: storage.md
+      - name: KV
+        href: kv.md
+      - name: Queues
+        href: queues.md
       - name: SDK and Strata
         href: sdk.md
   - name: APIs and identity

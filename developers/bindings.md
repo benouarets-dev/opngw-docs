@@ -169,6 +169,18 @@ resources:
 - A target that is not running (or sleeping) answers `503 unavailable`; waking a sleeping
   target through a service binding comes later.
 
+## KV namespaces and queues
+
+`kind: kv` and `kind: queue` resources are reached only through the SDK's bindings RPC (no native
+protocol, no variables): see [KV](kv.md) and [Queues](queues.md)
+([ADR-0090](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0090-kv-and-queues.md)).
+
+```yaml
+resources:
+  config: { kind: kv }
+  jobs: { kind: queue }
+```
+
 ## Sign-in through a user directory
 
 A resource of `kind: oidc` signs people in through a user directory of the tenant
