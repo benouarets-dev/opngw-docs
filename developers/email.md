@@ -340,8 +340,78 @@ Answer `200` with what should happen, like the calls of a Workers `email()` hand
 
 Messages for applications can be at most about 768 KiB (the invocation limit is 1 MiB; between
 the two, `text` and `html` are left out and `truncated` is `true`); larger ones are refused with
-`552`. The `email()` handler of isolates and `@opngw/sdk` (`ForwardableEmailMessage` with
-`setReject`, `forward`, `reply`) follow; until then, answer the call yourself.
+`552`.
+
+#### Receive mail in an application
+
+You rarely build that answer yourself: an isolate's `email(message, env, ctx)` export is called
+as on Cloudflare Email Workers, and the [SDKs](sdk.md) do the same in containers. `message` is a
+`ForwardableEmailMessage`-like object: `from` (the envelope sender, empty for a bounce), `to`
+(the one recipient of this call), `headers`, `raw` (the whole message: a `ReadableStream` in
+TypeScript, bytes elsewhere), `rawSize`, and opngw's parsed fields (`subject`, `messageId`,
+`text`, `html`, `attachments`, `truncated`, `auth` with SPF, DKIM and DMARC). Its
+`setReject(reason)`, `forward(to, headers?)` and `reply(message)` are collected and become the
+answer above when the handler returns; an exception is a temporary failure.
+
+```ts title="Isolate (TypeScript)"
+import { EmailMessage, type ForwardableEmailMessage } from "@opngw/sdk"
+
+export default {
+  async email(message: ForwardableEmailMessage, env: Env) {
+    if (message.parsed.auth.dmarc === "fail") return message.setReject("DMARC failed")
+    await env.orders
+      .prepare("insert into inbox (sender, subject) values (?, ?)")
+      .bind(message.from, message.parsed.subject ?? "")
+      .run()
+    await message.forward("me@inbox.example", { "X-Ticket": "42" })
+    await message.reply({
+      subject: `Re: ${message.parsed.subject}`,
+      text: "Your order ships tomorrow.",
+    })
+    // Or a whole MIME message, From the address the mail was sent to:
+    // await message.reply(new EmailMessage(message.to, message.from, mime))
+  },
+}
+```
+
+In a TypeScript container, `withOpngw(worker)` serves the same module, and
+`handleOpngw(req, { email })` or `opngwMiddleware({ email })` take the handler alone.
+
+```go title="Container (Go)"
+http.ListenAndServe(":8080", &opngw.Invocations{
+    Email: func(ctx context.Context, m *opngw.EmailMessage) error {
+        if m.Auth.DMARC == "fail" {
+            m.SetReject("DMARC failed")
+            return nil
+        }
+        if err := m.Forward("me@inbox.example", map[string]string{"X-Ticket": "42"}); err != nil {
+            return err
+        }
+        return m.Reply(opngw.EmailReply{Subject: "Re: " + m.Subject, Text: "Your order ships tomorrow."})
+    },
+    Next: mux,
+})
+```
+
+```python title="Container (Python)"
+import opngw
+
+
+def on_mail(message: opngw.EmailMessage) -> None:  # or async def
+    if message.auth.dmarc == "fail":
+        message.set_reject("DMARC failed")
+        return
+    message.forward("me@inbox.example", {"X-Ticket": "42"})
+    message.reply(subject=f"Re: {message.subject}", text="Your order ships tomorrow.")
+
+
+app = opngw.Invocations(email=on_mail).asgi(fastapi_app)  # or .wsgi(flask_app.wsgi_app)
+```
+
+Unlike Workers, `forward()` and `reply()` resolve once **recorded**, not on delivery: opngw
+forwards and replies after the handler has returned. `forward()` refuses headers other than
+`X-…` (and `X-Opngw-…`), a second `reply()` fails, and a reject drops everything else. Without an
+`email` handler the call is answered `501`, which the sender sees as a temporary failure.
 
 ### Activity and metrics
 
