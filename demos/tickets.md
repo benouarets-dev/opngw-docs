@@ -110,10 +110,20 @@ components:
       main: live.js
       compatibility_date: 2026-11-01
       compatibility_flags: [nodejs_compat]
+    env:
+      # The isolate verifies the agents' identity header too, for its own audience.
+      IDENTITY_JWKS_URL: https://help.example.com/.well-known/opngw/jwks.json
+      IDENTITY_AUDIENCE: "${OPNGW_IDENTITY_AUDIENCE}"
     callers: [tickets] # the web component reaches it through the service binding
     routes:
+      # The agents' channels (the inbox, one per ticket) carry internal events: staff only.
       - host: help.example.com
-        prefix: /live
+        prefix: /live/agents
+        access: { zero_trust: { directory: staff } }
+        websocket: true
+      # A requester's channel: /live/requests/<token>, the secret link is the key.
+      - host: help.example.com
+        prefix: /live/requests
         access: { public: true }
         websocket: true
     triggers:
@@ -290,7 +300,8 @@ async function firstResponse(ctx: Context, ticketId: number, by: string) {
 
 ## Live updates with Durable Objects
 
-One `TicketChannel` object per ticket and one for the inbox. Pages connect over a WebSocket that
+One `TicketChannel` object per ticket and one for the inbox, both for agents, and one per
+request for its requester. Pages connect over a WebSocket that
 the object accepts with `acceptWebSocket`, so it may leave memory between events while the
 sockets stay open:
 
@@ -321,26 +332,74 @@ export class TicketChannel extends DurableObject<IsolateEnv> implements Channel 
 }
 ```
 
-The `realtime` isolate routes upgrades on `/live/...` to the right object, and accepts
-`POST /publish/<channel>` from the service binding (the public route forwards `/live` only):
+The channels are split by who may listen. The agents' channels carry internal events (new
+tickets, notes, SLA reminders) and sit on `/live/agents/...`, a Zero Trust route for `staff`. A
+requester listens on `/live/requests/<token>`, a public route: the secret link is the key, and the
+channel is named after a hash of it, so the object's name does not give the link away.
 
-```ts title="apps/tickets/worker/live.ts"
-  async fetch(request: Request, env: IsolateEnv): Promise<Response> {
-    const url = new URL(request.url)
-    const channel = channelOf(url.pathname)
-    if (channel && request.method === "GET") {
-      return env.channels.getByName(channel).fetch(request)
+```ts title="apps/tickets/lib/channel-core.ts"
+export async function requestChannel(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))
+  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("")
+  return `request-${hex.slice(0, 32)}`
+}
+
+/**
+ * `/live/agents/inbox` → `inbox` and `/live/agents/tickets/12` → `ticket-12`, for agents only;
+ * `/live/requests/<token>` → the requester's channel, for whoever has the link; null otherwise.
+ */
+export async function channelOf(pathname: string): Promise<ChannelRoute | null> {
+  if (pathname === "/live/agents/inbox") return { channel: "inbox", staff: true }
+  const ticket = /^\/live\/agents\/tickets\/(\d{1,12})$/.exec(pathname)
+  if (ticket) return { channel: `ticket-${ticket[1]}`, staff: true }
+  const request = /^\/live\/requests\/([0-9a-f]{32})$/.exec(pathname)
+  if (request) return { channel: await requestChannel(request[1]!), staff: false }
+  return null
+}
+```
+
+The `realtime` isolate checks the identity header itself before it hands an agent's upgrade to
+the object, with the same verifier as the web container and the isolate's `env` as settings. It
+also accepts `POST /publish/<channel>` from the service binding (the public routes forward
+`/live/...` only):
+
+```ts title="apps/tickets/lib/live-handler.ts"
+export async function handleLive(
+  request: Request,
+  env: Vars & { channels: LiveChannels },
+): Promise<Response> {
+  const url = new URL(request.url)
+  const route = await channelOf(url.pathname)
+  if (route && request.method === "GET") {
+    if (route.staff) {
+      const denied = await staffDenied(request.headers, env)
+      if (denied) return denied
     }
-    const publish = CHANNEL.exec(url.pathname)
-    // The public route forwards /live only, so /publish is reached through the service binding;
-    // its calls carry x-opngw-caller, checked as a second guard.
-    if (publish && request.method === "POST" && request.headers.has("x-opngw-caller")) {
-      const event = (await request.json()) as LiveEvent
-      const delivered = await env.channels.getByName(publish[1]!).publish(event)
-      return Response.json({ delivered })
-    }
-    return new Response("not found", { status: 404 })
-  },
+    return env.channels.getByName(route.channel).fetch(request)
+  }
+  const publish = PUBLISH.exec(url.pathname)
+  // The public routes forward /live/... only, so /publish is reached through the service binding;
+  // its calls carry x-opngw-caller, checked as a second guard.
+  if (publish && request.method === "POST" && request.headers.has("x-opngw-caller")) {
+    const event = (await request.json()) as LiveEvent
+    const delivered = await env.channels.getByName(publish[1]!).publish(event)
+    return Response.json({ delivered })
+  }
+  return new Response("not found", { status: 404 })
+}
+```
+
+A requester's channel hears only that the request changed: a reply from the help desk or a new
+status, never notes or SLA events:
+
+```ts title="apps/tickets/lib/tickets.ts"
+  // The requester hears about messages only, never about internal notes.
+  if (entry.kind === "message") {
+    await ctx.notify(await requestChannel(ticket.token), {
+      type: "ticket",
+      message: entry.role === "agent" ? "New reply from the help desk" : undefined,
+    })
+  }
 ```
 
 From the container, publishing is a fetch over the service binding; the SLA workflow, an isolate
@@ -387,7 +446,8 @@ breached SLAs, upserts the day's row and tells open inboxes:
 
 ## Agents sign in
 
-The agents' pages are Zero Trust routes for the user directory `staff`. The gateway signs agents
+The agents' pages and live channels are [Zero Trust routes](../developers/apis/zero-trust.md)
+for the user directory `staff`. The gateway signs agents
 in and forwards each request with a signed [identity header](../developers/identity-header.md),
 `X-Opngw-Identity`. The help desk verifies it with the same code as the shop (see
 [Staff sign-in](shop.md#staff-sign-in)): signature against the gateways' key set, issuer,
@@ -444,6 +504,8 @@ requests to them arrive through the public route without an identity, and the he
 
 To admit only part of the directory, create a [group](../administrators/user-directories.md#groups)
 and name it in the routes, for example `zero_trust: { directory: staff, groups: [support] }`.
+Sessions, policies and the sign-in redirect are described in
+[Zero Trust routes](../developers/apis/zero-trust.md).
 
 ## Run it locally
 

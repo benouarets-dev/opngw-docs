@@ -1,9 +1,9 @@
 ---
 title: Documents
-description: A document library on opngw with PostgreSQL full-text search, versions in a bucket, a processing pipeline on a queue and a workflow in containers, retention on cron and expiring share links.
+description: A document library on opngw with PostgreSQL full-text search, versions in a bucket, a processing pipeline on a queue and a workflow in containers, retention on cron, expiring share links and the library behind Zero Trust.
 updated: 2026-12-04
 audience: developers
-tags: [demo, nextjs, postgres, strata, bucket, kv, queues, workflows, cron, secrets]
+tags: [demo, nextjs, postgres, strata, bucket, kv, queues, workflows, cron, secrets, zero-trust, identity]
 ---
 
 **Documents** is a document library built the way you would build one on opngw: folders,
@@ -23,10 +23,15 @@ of opngw-demo (MIT). Every excerpt on this page is copied from there.
 | `/d/<id>` | The processing steps, the preview, versions, tags, share links, a new version's upload |
 | **Share** | A signed link with an expiry, revoked by deleting its KV key |
 | `/trash` | A cron job deletes documents for good after `RETENTION_DAYS` |
+| `/s/<token>` | A share link's download: the only path without sign-in |
+
+The library is private: everything but share links sits behind the sign-in of the user directory
+`staff` (see [Staff sign-in](#staff-sign-in)).
 
 ```mermaid title="Components and bindings of the document library" alt="People reach the web component, a Next.js container that uses the library PostgreSQL database, the files bucket and the shares KV namespace, and sends each new version to the uploads queue. The pipeline container consumes the queue and starts the processing workflow, also a container, which reads the file from the bucket and writes its results to PostgreSQL. A daily cron trigger calls the pipeline for retention."
 flowchart LR
-  people[People] --> web[web: Next.js container]
+  people[Staff, Zero Trust] --> web[web: Next.js container]
+  guest[Share link] -->|/s/token| web
   web --> db[(library: PostgreSQL)]
   web --> files[(files: bucket)]
   web --> shares[(shares: KV)]
@@ -48,6 +53,8 @@ flowchart LR
 | Worker container | `pipeline`: queue consumer and retention cron |
 | Workflow in a container | `processing-workflow`: four durable steps per version |
 | Generated secret | `share-key` signs share links |
+| Zero Trust route | The library for the user directory `staff`; `/s` stays public |
+| Identity header | Verified on every page, download and Server Action |
 | Variables | `RETENTION_DAYS` |
 
 The UI comes from the [@opngw/ui](https://ui.opngw.com) registry: file browser, upload
@@ -65,18 +72,31 @@ components:
     depends_on: [library]
     release:
       command: node scripts/release.ts # Strata migrations with the owner role
-    health: { path: / }
+    health: { path: /healthz } # the only path without sign-in, besides share links
     resources: { memory: 1Gi }
     env:
       RETENTION_DAYS: "${RETENTION_DAYS}"
+      # The staff's identity: lib/identity.ts verifies X-Opngw-Identity against the gateways' keys
+      # (any host of the application serves them) for this component's audience. DEV_IDENTITY,
+      # the stand-in of `pnpm dev`, is never set here and is ignored on opngw.
+      IDENTITY_JWKS_URL: https://docs.example.com/.well-known/opngw/jwks.json
+      IDENTITY_AUDIENCE: "${OPNGW_IDENTITY_AUDIENCE}"
     secrets:
       SHARE_KEY: share-key
     routes:
-      - host: docs.example.com # replace with a host of yours
-        access: { public: true }
+      # The library is private: people of the user directory `staff` only. The route stays offline
+      # until the directory exists (see README: "Staff sign-in").
+      - host: docs.example.com # replace with a host of yours, here and in IDENTITY_JWKS_URL
+        access: { zero_trust: { directory: staff } }
         max_body: 260Mi # up to 10 files of 25 MB
         rate_limits:
           - { key: ip, requests: 300, window_seconds: 60 }
+      # Share links (/s/<token>): the signed, expiring token is the key, no sign-in.
+      - host: docs.example.com
+        prefix: /s
+        access: { public: true }
+        rate_limits:
+          - { key: ip, requests: 60, window_seconds: 60 }
 
   # Invocations only: consumes the `uploads` queue (one processing workflow per version) and
   # empties the trash once a day. A container, because PostgreSQL bindings are containers-only.
@@ -334,6 +354,58 @@ export async function purgeTrash(
 }
 ```
 
+## Staff sign-in
+
+A document library is private data. `/` is a [Zero Trust route](../developers/apis/zero-trust.md)
+for the user directory `staff`, `/s` a public route next to it (the longer prefix wins), so share
+links work without sign-in and everything else needs it. The gateway signs people in and forwards
+each request with the signed [identity header](../developers/identity-header.md).
+
+The library verifies the header with the same code as the shop (see
+[Shop: Staff sign-in](shop.md#staff-sign-in)): signature against the gateways' key set, issuer,
+audience and expiry. `proxy.ts` answers 401 without a valid header and 403 for callers who are not
+staff, on every path but share links, the health check and Next.js' static files:
+
+```ts title="apps/documents/proxy.ts"
+import { staffDenied } from "@/lib/identity"
+
+export async function proxy(request: Request): Promise<Response | undefined> {
+  return staffDenied(request.headers)
+}
+
+export const config = {
+  matcher: ["/((?!s/|healthz|_next/static|_next/image|favicon\\.ico).*)"],
+}
+```
+
+The health check moves to `/healthz`, the only other path without an identity. Every Server
+Action checks again, because Next.js accepts any action on any route:
+
+```ts title="apps/documents/app/actions.ts"
+export async function upload(
+  folderId: number | null,
+  _: FormState,
+  data: FormData,
+): Promise<FormState> {
+  await requireStaff()
+```
+
+### Create the staff directory
+
+Until the tenant has a user directory named `staff`, the Zero Trust route stays offline: the
+library reaches no route, while share links keep working.
+
+1. In the console, open **Identity → User directories → New user directory**. Name it `staff`, give
+   it a domain such as `id.example.com`, verify the DNS record and request the certificate (see
+   [User directories](../administrators/user-directories.md#create-a-directory)).
+2. Under **People**, choose **Invite person** for everyone who uses the library, by mail or with a
+   link. Removing a person there ends their access once their gateway session (one hour by
+   default) runs out.
+3. Open the library on your host. The gateway sends you to the sign-in page and back.
+
+To admit only part of the directory, create a [group](../administrators/user-directories.md#groups)
+and name it in the route, for example `zero_trust: { directory: staff, groups: [records] }`.
+
 ## Run it locally
 
 ```sh
@@ -347,11 +419,17 @@ points at a server. The bucket, KV and the queue live in memory, and the queue c
 workflow run in the dev server's process. **Run retention now** on `/trash` runs what the cron
 job runs.
 
+There is no gateway locally, so `pnpm dev` sets `DEV_IDENTITY=staff`: requests without an identity
+header count as the staff member `dev:staff`, and the server log says so. The library ignores the
+variable on opngw, and the manifest never sets it. Start `next dev` without it to see the library
+answer 401.
+
 ## Deploy it
 
 1. Sign in at [app.opngw.com](https://app.opngw.com), or install the CLI and run `opngw login`.
 2. Fork [opngw-demo](https://github.com/benouarets-dev/opngw-demo) and replace
-   `docs.example.com` in `apps/documents/opngw.yaml` with a host of yours.
+   `docs.example.com` in `apps/documents/opngw.yaml` with a host of yours, in the routes and in
+   `IDENTITY_JWKS_URL`.
 3. Create the application: **Applications → From a connected repository**, path
    `apps/documents`. Or from a checkout:
 
@@ -363,3 +441,5 @@ job runs.
 
 4. opngw creates the PostgreSQL instance, the bucket, KV and the queues; `share-key` is
    generated, and `RETENTION_DAYS` defaults to 30.
+5. [Create the staff directory](#create-the-staff-directory) and invite the people who use the
+   library.

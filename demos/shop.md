@@ -440,7 +440,7 @@ and seeds the catalogue. It sleeps after 15 idle minutes.
 
 `/admin` is for the people who run the shop. Two layers keep it closed:
 
-1. **The gateway signs people in.** On the Zero Trust route for `/admin`, a browser without a
+1. **The gateway signs people in.** On the [Zero Trust route](../developers/apis/zero-trust.md) for `/admin`, a browser without a
    session goes to the sign-in page of the user directory `staff`. Afterwards the gateway forwards
    every request with a signed [identity header](../developers/identity-header.md):
    `X-Opngw-Identity`, an EdDSA JWS for this component only, valid for 60 seconds.
@@ -555,6 +555,8 @@ requests to `/admin` arrive through the public route without an identity, and th
 
 To admit only part of the directory, create a [group](../administrators/user-directories.md#groups)
 and name it in the route, for example `zero_trust: { directory: staff, groups: [shop-admins] }`.
+Sessions, policies and the sign-in redirect are described in
+[Zero Trust routes](../developers/apis/zero-trust.md).
 
 ## Run it locally
 

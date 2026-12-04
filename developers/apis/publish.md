@@ -3,7 +3,7 @@ title: Publish an API
 description: Put an API behind the gateway with routes, access rules, API keys, token issuers, rate limits and request validation.
 updated: 2026-12-04
 audience: developers
-tags: [apis, routes, access, api-keys, oauth, rate-limits]
+tags: [apis, routes, access, api-keys, oauth, zero-trust, rate-limits]
 ---
 
 An API reaches the internet only through a **route** of the gateway. A route matches a host and a
@@ -31,6 +31,7 @@ Every route requires an explicit access rule (default-deny):
 | Services, scripts, partners | `api_key: { scopes: ["orders:read"] }` |
 | People of a user directory, or users and services of another identity provider | `oauth: { directory: customers, scopes: ["orders.read"] }` |
 | Both | Both entries; either is accepted |
+| People with a browser, for internal pages | `zero_trust: { directory: staff }`: the gateway signs them in and keeps a session (see [Zero Trust routes](zero-trust.md)) |
 | Everyone | `public: true` |
 
 ```yaml title="opngw-config.yaml"

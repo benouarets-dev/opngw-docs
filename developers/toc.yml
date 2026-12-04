@@ -45,6 +45,8 @@ items:
     items:
       - name: Publish an API
         href: apis/publish.md
+      - name: Zero Trust routes
+        href: apis/zero-trust.md
       - name: API versions
         href: apis/versions.md
       - name: Identity header
