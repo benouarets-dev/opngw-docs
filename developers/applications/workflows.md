@@ -192,14 +192,27 @@ Below `/api/v1/tenants/{tenant}/applications/{id}/environments/{environment}/wor
 | `POST …/instances/{instance}/pause` | The engine stops calling it; a call in flight finishes first |
 | `POST …/instances/{instance}/resume` | Goes on; a sleep or retry whose time has passed runs at once |
 | `POST …/instances/{instance}/restart` | Runs it again from its first step with its params, also after it ended (`409 busy` while a call holds it) |
+| `POST …/instances/{instance}/retry` | Runs an `errored` instance again from where it failed: finished steps stay, the steps that failed for good after the last finished one run again with fresh attempts (`409 not_errored` otherwise) |
+| `GET …/instances/{instance}/history?limit=&cursor=` | What happened to it, oldest first, a page at a time |
 
-Reading needs `config:read`, the rest `config:deploy`; starting, terminating, pausing, resuming
-and restarting are audited (`application.workflow.create`, `…terminate`, `…pause`, `…resume`,
-`…restart`). An instance has the engine's UUID (`id`) and the id it was started with (`name`; its
+Reading needs `config:read`, the rest `config:deploy`; starting, terminating, pausing, resuming,
+restarting and retrying are audited (`application.workflow.create`, `…terminate`, `…pause`,
+`…resume`, `…restart`, `…retry`). An instance has the engine's UUID (`id`) and the id it was started with (`name`; its
 UUID when none was given). `status` is the engine's: `queued`, `running`, `sleeping`, `waiting`,
 `retrying`, `complete`, `errored`, `terminated`; `state` is the same in Cloudflare's words, as the
 bindings report it (below), and `paused_at` is set while it is paused. Finished instances are kept
 for 30 days.
+
+The history lists entries with `seq`, `at`, `type`, `step` and `detail`: `created`, every `call`
+(`duration_ms`, `http_status`, `error`), every recorded `step` (`status`, `attempts`, `error`),
+the state a call ended in (`sleeping`, `waiting`, `retrying`, `complete`, `errored`) and what was
+done from outside (`event`, `paused`, `resumed`, `terminated`, `restarted`, `retried`). `limit` is
+1–500 (default 100); `cursor` from the answer fetches the next page until it is `null`. The newest
+2000 entries per instance are kept.
+
+A retry does not repeat finished steps. A step that failed for good *before* a finished one stays
+failed (the workflow caught it and went on); a run that ended with `fail` from the workflow runs
+its replayed steps again and decides anew.
 
 ### Starting workflows from code
 
@@ -240,7 +253,9 @@ await (await flow.get(`order-${order.id}`)).pause() // resume(), terminate(), re
   audited per call.
 
 Fires of cron triggers: `GET /api/v1/tenants/{tenant}/applications/{id}/triggers?offset=&limit=`
-(the 100 newest per trigger, with status, duration, the component's HTTP status and errors).
+(the 100 newest per trigger, with status, duration, the component's HTTP status and errors). The
+triggers an environment's live version has, with the next minute each fires (UTC) and its newest
+fire: `GET /api/v1/tenants/{tenant}/applications/{id}/environments/{environment}/cron`.
 
 ### Retries, sleeps and events
 
