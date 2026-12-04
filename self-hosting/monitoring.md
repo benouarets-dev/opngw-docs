@@ -17,7 +17,7 @@ Gateways serve them on `:9090`, edges on `:9091`, as plain HTTP on an internal i
 | Endpoint | Answers |
 | --- | --- |
 | `GET /healthz` | Process liveness (`200 OK`). |
-| `GET /readyz` | Readiness: `503` until a verified signed configuration is active; on edges, also until at least one gateway is healthy. |
+| `GET /readyz` | Readiness: `503` until a verified signed configuration is active; on edges, also until the edge holds its node certificate and at least one gateway is healthy. |
 | `GET /metrics` | Prometheus exposition format. |
 
 > [!WARNING]
