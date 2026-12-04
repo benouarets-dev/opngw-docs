@@ -98,6 +98,15 @@ to a container: cron fires (`scheduled(controller, env, ctx)` as on Workers) and
 `step.waitForEvent`, as in Cloudflare Workflows). They check `OPNGW_INVOCATION_TOKEN` in
 constant time. See [Cron and workflows](applications/workflows.md) for examples.
 
+### Durable Objects
+
+`env.<namespace>` (or `durableObject("counters", env)`) calls any Durable Object namespace of the
+environment: `getByName`, `idFromName`, `await stub.method(…)` and `stub.fetch`. On Node, classes
+extend `DurableObject` from `@opngw/sdk/objects` (Node only, on `node:sqlite`) and are registered
+with `opngwMiddleware({ objects: { Counter } })` or `handleOpngw(request, { objects: { Counter } })`;
+in isolates `DurableObject` comes from `@opngw/sdk/workers`. See
+[Durable Objects](durable-objects.md).
+
 ### Local development and tests
 
 The same binding names can point at local resources, so code runs unchanged outside opngw:
@@ -151,6 +160,12 @@ http.ListenAndServe(":8080", &opngw.Invocations{Scheduled: cleanUp, Workflow: ch
 The module has no dependencies. Every call takes a context; errors are `*opngw.Error` and match
 their category with `errors.Is` (`opngw.ErrObjectNotFound`, `opngw.ErrUnavailable`, …). Go runs
 in containers; isolates run JavaScript, TypeScript and Wasm.
+
+`env.DurableObject(name)` reaches any Durable Object namespace of the environment
+(`stub.Call(ctx, "method", args...)` returns an `*opngw.RPCResult`; a method that threw is an
+`*opngw.ObjectError`), and the package `github.com/benouarets-dev/opngw-sdk/objects` hosts
+classes: `objects.New(env).Register("Counter", NewCounter)`, handed to
+`opngw.Invocations{Objects: …}`. See [Durable Objects](durable-objects.md).
 
 ## Python
 
@@ -207,8 +222,9 @@ flask_app.wsgi_app = invocations.wsgi(flask_app.wsgi_app)  # Flask
 ```
 
 Python runs in containers. `env.durable_object(name)` reaches any Durable Object namespace of the
-environment, and `opngw.objects.DurableObject` defines classes that `Invocations(objects=[…])`
-registers: see [Durable Objects](durable-objects.md).
+environment (a method that threw raises `opngw.ObjectError`), and `opngw.objects.DurableObject`
+defines classes that `Invocations(objects=[…])` registers under their `__name__`: see
+[Durable Objects](durable-objects.md).
 
 ## Rust
 
@@ -269,9 +285,11 @@ let app = axum::Router::new().route("/", get(home)).layer(invocations.layer());
 ```
 
 Rust runs in containers. `env.durable_object(name)` reaches any Durable Object namespace of the
-environment (`id_from_name`, `get_by_name`, `stub.call`, `stub.fetch`), and with the feature
+environment (`id_from_name`, `get_by_name`, `stub.call` and `stub.call_as::<T>`, `stub.fetch`;
+a method that threw is an error of kind `ErrorKind::Object`), and with the crate feature
 `objects` a type implementing `opngw::objects::DurableObject` is a class that
-`Invocations::object` registers: see [Durable Objects](durable-objects.md).
+`Invocations::new().object::<Counter>("Counter")` registers: see
+[Durable Objects](durable-objects.md).
 
 ## Strata
 

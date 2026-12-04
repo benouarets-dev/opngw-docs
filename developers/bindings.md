@@ -287,7 +287,8 @@ PostgreSQL drivers, HTTP clients for the SQLite query API) work through the same
 
 Bindings belong to the environment, not to one component: every component gets all of them,
 Durable Object namespaces included (workflow components excepted). The application view of the API shows this
-for each resource as `reach` (`environment`, `isolates`, or `variables` for resources such as an
-external database that only the components referring to them use) with the components in
-`reachable_by`; each component lists what it can reach in `reaches`. `used_by` and a
+for each resource as `reach` (`environment`, or `variables` for resources such as an external
+database that only the components referring to them use) with the components in
+`reachable_by`; a Durable Object namespace is `environment`, reachable by every component but
+workflows, whatever kind hosts its class; each component lists what it can reach in `reaches`. `used_by` and a
 component's `bindings` stay the references through variables and secrets.

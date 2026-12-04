@@ -27,16 +27,18 @@ language on either side.
   object, and the object gets **one event at a time** (a `fetch`, an RPC call, an alarm or a
   WebSocket message). There are no locks to take: an object's code never races with itself.
 - **Storage.** Each object has its own SQLite database: a key-value API and SQL on the same
-  file, with transactions. Storage calls are synchronous and every write is committed before the
-  call that made it returns, so an answer, a WebSocket message or an outgoing call never leaves
-  before the writes before it.
+  file, with transactions. Storage calls do their work synchronously (in TypeScript the
+  key-value calls return promises that are already settled, as in workerd; Go, Python and Rust
+  call storage without `await`), and every write is committed before the call that made it
+  returns, so an answer, a WebSocket message or an outgoing call never leaves before the writes
+  before it.
 - **Alarms.** An object can set one alarm; at that time it gets an `alarm()` event, also while
   the environment sleeps. A throwing `alarm()` is retried.
 - **WebSockets with hibernation.** An object accepts WebSockets and is evicted from memory while
   its clients stay connected; the next message constructs it again from storage and delivers
   `webSocketMessage`.
-- **RPC.** A stub calls the class's methods by name (`stub.increment(1)`) and gets the result or
-  the error the method threw. `fetch(request)` sends an HTTP request to the object.
+- **RPC.** A stub calls the class's methods by name (`stub.increment(1)`) and gets the result,
+  or the error the method threw with its remote name and message. `fetch(request)` sends an HTTP request to the object.
 - **`blockConcurrencyWhile`.** Runs a function and delivers no other event to the object until it
   ends: in the constructor, for loading or migrating state before the first event.
 - **Eviction.** An instance leaves memory 10 seconds after its last event and is constructed
@@ -103,7 +105,9 @@ registers its classes where it already answers opngw's calls (cron, queues, work
 an isolate exports them from its main module.
 
 ```ts example
-import { DurableObject } from "@opngw/sdk/workers" // or "cloudflare:workers" in an isolate
+// TypeScript on Node (a container component); in an isolate, import DurableObject
+// from "@opngw/sdk/workers" (or "cloudflare:workers") and export the class instead.
+import { DurableObject } from "@opngw/sdk/objects"
 import { opngwMiddleware } from "@opngw/sdk"
 
 export class Counter extends DurableObject {
@@ -133,7 +137,8 @@ export class Counter extends DurableObject {
   }
 }
 
-// In a container (Node): register the class next to the other handlers.
+// Register the class next to the other handlers (Express, Hono, …),
+// or with handleOpngw(request, { objects: { Counter } }) in a plain fetch handler.
 app.use(opngwMiddleware({ objects: { Counter } }))
 ```
 
@@ -143,6 +148,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"time"
 
@@ -155,12 +161,13 @@ type Counter struct {
 	env   *opngw.Env
 }
 
-func NewCounter(state *objects.State, env *opngw.Env) (*Counter, error) {
-	err := state.BlockConcurrencyWhile(func() error {
+func NewCounter(state *objects.State, env *opngw.Env) objects.DurableObject {
+	// An error here resets the object and fails the event that constructed it.
+	state.BlockConcurrencyWhile(func() error {
 		_, err := state.Storage.SQL.Exec("CREATE TABLE IF NOT EXISTS hits (at INTEGER)")
 		return err
 	})
-	return &Counter{state: state, env: env}, err
+	return &Counter{state: state, env: env}
 }
 
 // Increment is the RPC method "increment" (exported methods, first letter lowercased).
@@ -185,7 +192,10 @@ func (c *Counter) Increment(ctx context.Context, by int) (int, error) {
 
 func (c *Counter) Fetch(w http.ResponseWriter, r *http.Request) {
 	var count int
-	c.state.Storage.Get("count", &count)
+	if _, err := c.state.Storage.Get("count", &count); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	fmt.Fprint(w, count)
 }
 
@@ -196,11 +206,13 @@ func (c *Counter) Alarm(ctx context.Context, info objects.AlarmInfo) error {
 }
 
 func main() {
-	env, _ := opngw.FromEnv()
-	classes := objects.New(env)
-	classes.Register("Counter", NewCounter)
+	env, err := opngw.FromEnv()
+	if err != nil {
+		log.Fatal(err)
+	}
+	classes := objects.New(env).Register("Counter", NewCounter)
 	app := http.NewServeMux()
-	http.ListenAndServe(":8080", &opngw.Invocations{Objects: classes, Next: app})
+	log.Fatal(http.ListenAndServe(":8080", &opngw.Invocations{Objects: classes, Next: app}))
 }
 ```
 
@@ -237,6 +249,7 @@ class Counter(DurableObject):
         self.ctx.storage.sql.exec("DELETE FROM hits WHERE at < ?", now_ms() - 86_400_000)
 
 
+# Registered under the class's __name__ ("Counter").
 invocations = Invocations(objects=[Counter])
 app = invocations.asgi(fastapi_app)  # or invocations.wsgi(...) for Flask
 ```
@@ -253,13 +266,14 @@ fn now_ms() -> i64 {
 }
 
 struct Counter {
-    state: State,
+    ctx: State,
     env: Env,
 }
 
 impl Counter {
+    // Storage calls are synchronous: no .await.
     fn increment(&mut self, by: i64) -> Result<i64, BoxError> {
-        let storage = self.state.storage();
+        let storage = self.ctx.storage();
         let count = storage.get::<i64>("count")?.unwrap_or(0) + by;
         storage.put("count", &count)?;
         storage.sql().exec("INSERT INTO hits VALUES (?)", [now_ms()])?;
@@ -271,12 +285,12 @@ impl Counter {
 }
 
 impl DurableObject for Counter {
-    fn new(state: State, env: Env) -> Result<Self, BoxError> {
-        state.block_concurrency_while(|| {
-            state.storage().sql().exec("CREATE TABLE IF NOT EXISTS hits (at INTEGER)", ())?;
+    fn new(ctx: State, env: Env) -> Result<Self, BoxError> {
+        ctx.block_concurrency_while(|| {
+            ctx.storage().sql().exec("CREATE TABLE IF NOT EXISTS hits (at INTEGER)", ())?;
             Ok(())
         })?;
-        Ok(Counter { state, env })
+        Ok(Counter { ctx, env })
     }
 
     // RPC calls by method name; the arguments are the caller's, in order.
@@ -288,12 +302,12 @@ impl DurableObject for Counter {
     }
 
     async fn fetch(&mut self, _request: Request) -> Result<Response, BoxError> {
-        let count = self.state.storage().get::<i64>("count")?.unwrap_or(0);
+        let count = self.ctx.storage().get::<i64>("count")?.unwrap_or(0);
         Ok(Response::text(count.to_string()))
     }
 
     async fn alarm(&mut self, _info: AlarmInfo) -> Result<(), BoxError> {
-        self.state
+        self.ctx
             .storage()
             .sql()
             .exec("DELETE FROM hits WHERE at < ?", [now_ms() - 86_400_000])?;
@@ -301,11 +315,23 @@ impl DurableObject for Counter {
     }
 }
 
-// Cargo feature `objects`; registered next to the other handlers.
+// Needs the crate feature `objects`; registered next to the other handlers.
 let invocations = Invocations::new().object::<Counter>("Counter");
 let app = axum::Router::new().layer(invocations.layer());
 ```
 
+- **Registering.** TypeScript on Node: classes extend `DurableObject` from
+  `@opngw/sdk/objects` (Node only, on `node:sqlite`; `@opngw/sdk/workers` is for isolates) and
+  are registered with `opngwMiddleware({ objects: { Counter } })` or
+  `handleOpngw(request, { objects: { Counter } })`. Go: `objects.New(env).Register("Counter",
+  NewCounter)`, where the constructor is `func(*objects.State, *opngw.Env)
+  objects.DurableObject`, handed to `opngw.Invocations{Objects: …}`; the package
+  `opngw-sdk/objects` keeps the main module free of dependencies. Python: classes extend
+  `opngw.objects.DurableObject` and `Invocations(objects=[…])` registers them under their
+  `__name__`. Rust: a type implements `opngw::objects::DurableObject` (`fetch`,
+  `rpc(method, args)`, `alarm`, `web_socket_message`, `web_socket_close`, `web_socket_error`)
+  and `Invocations::new().object::<Counter>("Counter")` registers it; this needs the crate
+  feature `objects` (`cargo add opngw-sdk --features objects`).
 - **Methods** are called by their name as written in the class's language (`increment`,
   `get_count`); Go registers its exported methods with the first letter lowercased
   (`Increment` → `increment`), so a JavaScript caller writes `stub.increment()`. `fetch`,
@@ -319,13 +345,20 @@ let app = axum::Router::new().layer(invocations.layer());
 ## Call an object
 
 From any component of the environment, in any language and runtime: get a stub by name (or by
-id), call its methods, or send it a request.
+id), call its methods, or send it a request. A method that threw comes back as an error with the
+remote `name` and `message`.
 
 ```ts example
 const counters = env.counters // or durableObject<Counter>("counters", env) in a container
 
 const stub = counters.getByName("visits")
-const count = await stub.increment(1)
+try {
+  const count = await stub.increment(1) // the decoded result
+} catch (err) {
+  // A method that threw: an Error whose name and message are the remote ones.
+  if (err instanceof Error && err.name === "RangeError") console.warn(err.message)
+  else throw err
+}
 const page = await stub.fetch("https://counter/stats?day=today")
 
 const id = counters.idFromName("visits") // the same id as getByName("visits")
@@ -340,9 +373,17 @@ if err != nil {
 }
 
 stub := counters.GetByName("visits")
+res, err := stub.Call(ctx, "increment", 1) // *opngw.RPCResult
+var objErr *opngw.ObjectError
+if errors.As(err, &objErr) {
+	// A method that threw: objErr.Name and objErr.Message are the remote ones.
+	return fmt.Errorf("increment: %s: %s", objErr.Name, objErr.Message)
+} else if err != nil {
+	return err // the call itself failed (*opngw.Error, e.g. opngw.ErrUnavailable)
+}
 var count int
-if err := stub.Call(ctx, "increment", 1).Decode(&count); err != nil {
-	return err // a method that threw: *opngw.Error with the remote name and message
+if err := res.Decode(&count); err != nil { // or res.Raw() for the JSON
+	return err
 }
 req, _ := http.NewRequestWithContext(ctx, "GET", "https://counter/stats?day=today", nil)
 page, err := stub.Fetch(req)
@@ -354,10 +395,16 @@ other := counters.Get(again)
 ```
 
 ```py example
+from opngw import ObjectError
+
 counters = env.durable_object("counters")
 
 stub = counters.get_by_name("visits")
-count = stub.increment(1)  # or stub.call("increment", 1)
+try:
+    count = stub.increment(1)  # or stub.call("increment", 1): the decoded result
+except ObjectError as err:
+    # A method that threw: err.name and err.message are the remote ones.
+    print(f"increment failed: {err.name}: {err.message}")
 page = stub.fetch("https://counter/stats?day=today")
 
 id = counters.id_from_name("visits")  # the same id as get_by_name("visits")
@@ -366,10 +413,18 @@ again = counters.get(counters.id_from_string(str(fresh)))
 ```
 
 ```rs example
+use opngw::ErrorKind;
+
 let counters = env.durable_object("counters")?;
 
 let stub = counters.get_by_name("visits")?;
-let count: i64 = stub.call("increment", (1,)).await?;
+// stub.call returns a serde_json::Value; call_as decodes into your type.
+match stub.call_as::<i64>("increment", (1,)).await {
+    Ok(count) => println!("{count}"),
+    // A method that threw: the error carries the remote name and message.
+    Err(err) if matches!(err.kind(), ErrorKind::Object) => eprintln!("increment failed: {err}"),
+    Err(err) => return Err(err.into()),
+}
 let page = stub
     .fetch(http::Request::get("https://counter/stats?day=today").body(())?)
     .await?;
@@ -380,8 +435,13 @@ let again = counters.get(&counters.id_from_string(&fresh.to_string())?);
 ```
 
 - The host and scheme of a `fetch` URL do not matter; the object gets the path and the query.
-- An exception in the object is thrown at the caller as an error with the remote `name` and
-  `message`.
+- **Results:** TypeScript and Python return the decoded value. Go's `stub.Call` returns an
+  `*opngw.RPCResult` with `Decode(&v)` and `Raw()`; Rust's `stub.call` returns a
+  `serde_json::Value`, `stub.call_as::<T>` your type.
+- **Exceptions** in the object come back as the language's error with the remote `name` and
+  `message`: TypeScript an `Error` with that `name`, Go `*opngw.ObjectError`, Python
+  `opngw.ObjectError`, Rust an `opngw::Error` of kind `ErrorKind::Object`. Failures of the call
+  itself (`unavailable`, `overloaded`, `timeout`, …) keep the SDK's other error categories.
 - Location hints and jurisdictions are accepted and ignored.
 
 ### Values between languages
@@ -408,14 +468,18 @@ An object accepts a WebSocket with tags, is evicted while the client stays conne
 each message, close and error as an event. `ws.serializeAttachment()` keeps a small value with
 the socket (at most 2 KiB) that survives eviction.
 
+In a class host, accepting takes the upgrade request itself and returns the socket's handle; the
+`fetch` event then answers `101`, and whatever `fetch` returns afterwards is ignored.
+
 ```ts example
+import { DurableObject } from "@opngw/sdk/objects" // Node; isolates: see below
+
 export class ChatRoom extends DurableObject {
   async fetch(request: Request): Promise<Response> {
     const user = new URL(request.url).searchParams.get("user") ?? "guest"
-    const [client, server] = Object.values(new WebSocketPair())
-    this.ctx.acceptWebSocket(server, ["room"])
-    server.serializeAttachment({ user })
-    return new Response(null, { status: 101, webSocket: client })
+    const ws = this.ctx.acceptWebSocket(request, ["room"])
+    ws.serializeAttachment({ user })
+    return new Response(null, { status: 101 }) // ignored: the event answers 101
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
@@ -434,20 +498,31 @@ type ChatRoom struct{ state *objects.State }
 
 func (c *ChatRoom) Fetch(w http.ResponseWriter, r *http.Request) {
 	user := r.URL.Query().Get("user")
-	ws, err := c.state.AcceptWebSocket(w, r, "room") // answers 101
-	if err == nil {
-		ws.SerializeAttachment(map[string]string{"user": user})
+	ws, err := c.state.AcceptWebSocket(w, r, "room") // writes the 101
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := ws.SerializeAttachment(map[string]string{"user": user}); err != nil {
+		ws.Close(1011, err.Error())
 	}
 }
 
 func (c *ChatRoom) WebSocketMessage(ctx context.Context, ws *objects.WebSocket, message objects.Message) error {
 	var who struct{ User string }
-	ws.DeserializeAttachment(&who)
-	peers, err := c.state.GetWebSockets("room")
-	for _, peer := range peers {
-		peer.Send(who.User + ": " + message.Text())
+	if err := ws.DeserializeAttachment(&who); err != nil {
+		return err
 	}
-	return err
+	peers, err := c.state.GetWebSockets("room")
+	if err != nil {
+		return err
+	}
+	for _, peer := range peers {
+		if err := peer.Send(who.User + ": " + message.Text()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (c *ChatRoom) WebSocketClose(ctx context.Context, ws *objects.WebSocket, code int, reason string, wasClean bool) error {
@@ -461,7 +536,7 @@ class ChatRoom(DurableObject):
         user = request.query.get("user", "guest")
         ws = self.ctx.accept_web_socket(request, tags=["room"])
         ws.serialize_attachment({"user": user})
-        return ws.response  # 101
+        # Nothing to return: the event answers 101.
 
     def web_socket_message(self, ws, message):
         user = ws.deserialize_attachment()["user"]
@@ -478,14 +553,14 @@ impl DurableObject for ChatRoom {
 
     async fn fetch(&mut self, request: Request) -> Result<Response, BoxError> {
         let user = request.query("user").unwrap_or("guest").to_owned();
-        let (ws, response) = self.state.accept_web_socket(&request, &["room"])?; // 101
+        let ws = self.ctx.accept_web_socket(&request, &["room"])?;
         ws.serialize_attachment(&json!({ "user": user }))?;
-        Ok(response)
+        Ok(Response::empty()) // ignored: the event answers 101
     }
 
     async fn web_socket_message(&mut self, ws: WebSocket, message: Message) -> Result<(), BoxError> {
         let user: Value = ws.deserialize_attachment()?;
-        for peer in self.state.get_web_sockets(Some("room")).await? {
+        for peer in self.ctx.get_web_sockets(Some("room")).await? {
             peer.send(format!("{}: {}", user["user"].as_str().unwrap_or("?"), message.text()?)).await?;
         }
         Ok(())
@@ -498,6 +573,10 @@ impl DurableObject for ChatRoom {
 }
 ```
 
+- **In an isolate** workerd's way stays: create a `new WebSocketPair()`, accept its server end
+  with `this.ctx.acceptWebSocket(server, ["room"])` and return
+  `new Response(null, { status: 101, webSocket: client })`, with `DurableObject` from
+  `@opngw/sdk/workers` (or `cloudflare:workers`).
 - A caller passes the client's WebSocket on with `stub.fetch(request)`; each SDK has the helper
   for its server stack (Node's `upgrade` event, Go's `http.Handler`, Python ASGI, Rust's hyper
   upgrade).
@@ -520,6 +599,11 @@ The same functions in every language, each in its own spelling (TypeScript's nam
 | Alarms | `getAlarm()`, `setAlarm(time)`, `deleteAlarm()` |
 | Durability | `sync()` returns at once: writes are committed when they return |
 
+- **Synchronous everywhere.** TypeScript keeps workerd's shape, in isolates and on Node: `get`,
+  `put`, `delete`, `deleteAll`, `list`, `getAlarm`, `setAlarm` and `deleteAlarm` return promises
+  that are already settled when they return (the work is done synchronously), `sql.exec` and
+  `transactionSync` are synchronous, and `transaction(async fn)` is async. Go, Python and Rust
+  call storage synchronously (Rust's `ctx.storage()` methods are not `async`).
 - Keys are at most 2 KiB, values at most 2 MiB. Key-value values in class hosts are stored as the
   JSON of [Values between languages](#values-between-languages).
 - Tables starting with `_cf_` belong to the runtime; SQL on them is refused.
@@ -569,6 +653,12 @@ What differs:
   state (`starting`, `running`, `asleep`, `stopped`, `failed` with the reason), runner, classes
   and SDK version; the API has them at
   `GET /api/v1/tenants/{tenant}/applications/{id}/environments/{environment}/objects/hosts`.
+  workerd's host has the language `javascript` and no component or SDK version; a class host
+  has its language and SDK version once its SDK answered; `message` is set only for a failed
+  host, and the runner's `name` is `null` once the runner was removed.
+- **Reach.** A namespace is reachable by every component of its environment except workflow
+  components: the application view shows `reach: "environment"` with those components in
+  `reachable_by`.
 
 ## Limits
 
