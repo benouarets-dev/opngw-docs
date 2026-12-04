@@ -220,7 +220,10 @@ export async function uploadDocuments(
 
 > [!NOTE]
 > The bucket itself supports versioning ([ADR-0107](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0107-bucket-versioning-and-lifecycle.md)),
-> but the SDK's bucket binding has no version ids yet, so the library keeps one key per version.
+> and the SDK's binding reads it (`listVersions`, `get(key, { versionId })`). The library still
+> keeps one key per version: it never writes a key twice, each version has a row with its
+> uploader and processing steps anyway, and retention deletes one object per version instead of
+> every version of a key.
 
 ## The processing pipeline
 
@@ -415,9 +418,10 @@ pnpm --filter @opngw-demo/documents test
 ```
 
 Local mode uses PostgreSQL in WebAssembly (PGlite, in `.dev/library`) unless `DATABASE_URL`
-points at a server. The bucket, KV and the queue live in memory, and the queue consumer and the
-workflow run in the dev server's process. **Run retention now** on `/trash` runs what the cron
-job runs.
+points at a server. The bucket, KV and the queues are the SDK's local runtime
+([`@opngw/sdk/dev`](../developers/sdk.md#local-runtime-for-development-and-tests)) in memory, which
+also runs the queue consumer, the workflow and the retention cron in the dev server's process.
+**Run retention now** on `/trash` runs what the cron job runs.
 
 There is no gateway locally, so `pnpm dev` sets `DEV_IDENTITY=staff`: requests without an identity
 header count as the staff member `dev:staff`, and the server log says so. The library ignores the

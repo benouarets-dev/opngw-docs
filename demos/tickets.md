@@ -515,9 +515,11 @@ pnpm dev:tickets     # http://localhost:3200, live hub on :3201
 pnpm --filter @opngw-demo/tickets test
 ```
 
-Local mode keeps SQLite in `.dev/helpdesk.db`, the bucket and KV in memory, runs the SLA
-workflow in the dev server's process on the real clock, and starts a WebSocket server on `:3201`
-that does what the Durable Objects do, with the same channel code.
+Local mode uses the SDK's local runtime
+([`@opngw/sdk/dev`](../developers/sdk.md#local-runtime-for-development-and-tests)): SQLite in
+`.dev/helpdesk.db`, the bucket and KV in memory, the SLA workflow and the overview's cron trigger
+in the dev server's process on the real clock. A WebSocket server on `:3201` does what the
+Durable Objects do, with the same channel code.
 
 There is no gateway locally, so `pnpm dev` sets `DEV_IDENTITY=agent`: requests without an
 identity header count as the agent `dev:agent`, and the server log says so. Pick its name at

@@ -442,59 +442,22 @@ production don't appear there; add products in the preview's admin page to test 
 2. **The shop verifies the header.** A header is only worth something when the application checks
    it, so a request that reaches the container another way gets nothing.
 
-`@opngw/sdk` has no verifier yet, so the shop has its own, on WebCrypto without a dependency. It
-takes the key named by `kid` from the gateways' key set (fetched again once for an unknown `kid`),
-then checks the signature, issuer, audience and time:
+`@opngw/sdk` verifies it: `verifyIdentity` takes the key named by `kid` from the gateways' key
+set (`remoteIdentityKeys` keeps it for five minutes and fetches it again once for an unknown
+`kid`), then checks the signature, issuer, audience and time. The shop only adds its settings
+and the local stand-in:
 
 ```ts title="apps/shop/lib/identity.ts"
-export async function verifyIdentity(
-  token: string,
-  options: { keys: KeySource; audience: string; now?: number },
-): Promise<Identity> {
-  const parts = token.trim().split(".")
-  if (parts.length !== 3) throw new IdentityError("malformed")
-  const [head, body, signature] = parts as [string, string, string]
-  const header = json(head)
-  if (header.alg !== "EdDSA" || header.typ !== TOKEN_TYPE || typeof header.kid !== "string") {
-    throw new IdentityError("malformed")
+  const url = setting(vars, "IDENTITY_JWKS_URL")
+  const audience = setting(vars, "IDENTITY_AUDIENCE")
+  if (!url || !audience) {
+    console.error("IDENTITY_JWKS_URL and IDENTITY_AUDIENCE must be set to verify X-Opngw-Identity")
+    throw new IdentityError("invalid")
   }
-  const find = (keys: Jwk[]) =>
-    keys.find((k) => k.kid === header.kid && k.kty === "OKP" && k.crv === "Ed25519")
-  const jwk = find(await options.keys(false)) ?? find(await options.keys(true))
-  if (!jwk) throw new IdentityError("unknown_key")
-  let valid: boolean
-  try {
-    valid = await crypto.subtle.verify(
-      { name: "Ed25519" },
-      await publicKey(jwk),
-      base64url(signature),
-      new TextEncoder().encode(`${head}.${body}`),
-    )
-  } catch {
-    valid = false
+  if (configured?.url !== url || configured.audience !== audience) {
+    configured = { keys: remoteIdentityKeys(url), url, audience }
   }
-  if (!valid) throw new IdentityError("invalid")
-  const claims = json(body)
-  if (claims.iss !== ISSUER || claims.aud !== options.audience) throw new IdentityError("invalid")
-  const { iat, exp } = claims
-  const subject = text(claims.sub)
-  const authMethod = text(claims.auth_method)
-  if (typeof iat !== "number" || typeof exp !== "number" || !subject || !authMethod) {
-    throw new IdentityError("malformed")
-  }
-  const now = options.now ?? Math.floor(Date.now() / 1000)
-  if (now > exp + LEEWAY || iat > now + LEEWAY) throw new IdentityError("expired")
-  return {
-    subject,
-    authMethod,
-    tenant: text(claims.tenant),
-    issuer: text(claims.issuer),
-    scopes: strings(claims.scopes),
-    permissions: strings(claims.permissions),
-    tokenId: text(claims.jti),
-    requestId: text(claims.request_id),
-  }
-}
+  return verifyIdentity(token, configured)
 ```
 
 On a Zero Trust route the gateway puts the person's directory groups into `scopes` and their roles
@@ -564,10 +527,36 @@ pnpm dev:shop        # http://localhost:3100
 pnpm --filter @opngw-demo/shop test
 ```
 
-Without a runner, the shop builds the same bindings itself: SQLite in `.dev/shop.db`, KV, the
-queue and the bucket in memory, and the queue consumer and the workflow in the dev server's
-process on the real clock, so the order page shows the retry and the sleeps as they happen.
-**Build today's report** on `/admin` runs what the cron job runs.
+Without a runner, the SDK's local runtime ([`@opngw/sdk/dev`](../developers/sdk.md#local-runtime-for-development-and-tests))
+serves the same bindings: SQLite in `.dev/shop.db`, KV, the queues and the bucket in memory. It
+also does the runner's work in the dev server's process on the real clock: the worker's queue
+consumer with the manifest's retries and dead-letter queue, its cron trigger and the workflow, so
+the order page shows the retry and the sleeps as they happen. **Build today's report** on
+`/admin` runs what the cron job runs.
+
+```ts title="apps/shop/lib/local.ts"
+  const runtime = await startDevRuntime<ShopEnv>({
+    bindings: {
+      shop: { kind: "sqlite", file: path.join(dir, "shop.db") },
+      cache: { kind: "kv" },
+      checkout: {
+        kind: "queue",
+        consumer: { batchSize: 10, retries: 5, retryDelay: 10, deadLetter: "checkout-dlq" },
+      },
+      "checkout-dlq": { kind: "queue" },
+      images: { kind: "bucket" },
+      fulfilment: { kind: "workflow" },
+    },
+    crons: ["5 0 * * *"],
+    invocations: {
+      env,
+      // The worker isolate's own handlers (worker/index.ts).
+      queue: (batch, env) => worker.queue(batch as MessageBatch<CheckoutMessage>, env),
+      scheduled: (controller, env) => worker.scheduled(controller, env),
+      workflows: { fulfilment: Fulfilment },
+    },
+  })
+```
 
 There is no gateway locally, so `pnpm dev` sets `DEV_IDENTITY=admin`: requests without an identity
 header count as the staff member `dev:admin`, and the server log says so. The shop ignores the

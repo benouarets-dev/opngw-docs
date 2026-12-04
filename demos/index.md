@@ -50,9 +50,10 @@ pnpm dev:documents   # http://localhost:3300
 pnpm dev:chat        # http://localhost:3400
 ```
 
-Without a runner, each demo builds its bindings itself: a SQLite file in `.dev/`, KV, queues and
-buckets in memory, and the queue consumers and workflows in the dev server's process on the real
-clock. `scripts/check.sh` runs format, lint, typecheck, tests and builds for all of them.
+Without a runner, each demo starts the SDK's local runtime
+([`@opngw/sdk/dev`](../developers/sdk.md#local-runtime-for-development-and-tests)): a SQLite file
+in `.dev/`, KV, queues and buckets in memory, and the queue consumers, workflows and cron triggers
+in the dev server's process on the real clock. `scripts/check.sh` runs format, lint, typecheck, tests and builds for all of them.
 
 ## Deploy one
 

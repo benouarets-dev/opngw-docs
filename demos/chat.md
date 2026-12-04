@@ -249,7 +249,8 @@ pnpm --filter @opngw-demo/chat test
 ```
 
 The local server runs the same API handler and room logic on Node.js: a `node:sqlite` file per
-room stands in for the objects' storage, and the archiver runs on the real clock.
+room stands in for the objects' storage, and the SDK's local runtime runs the archiver and its
+daily cron trigger on the real clock.
 
 ## Deploy it
 
