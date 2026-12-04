@@ -40,7 +40,9 @@ language on either side.
 - **RPC.** A stub calls the class's methods by name (`stub.increment(1)`) and gets the result,
   or the error the method threw with its remote name and message. `fetch(request)` sends an HTTP request to the object.
 - **`blockConcurrencyWhile`.** Runs a function and delivers no other event to the object until it
-  ends: in the constructor, for loading or migrating state before the first event.
+  ends: in the constructor, for loading or migrating state before the first event. If the
+  function fails, in any language, the object is reset and the event it ran in fails (for the
+  constructor, the first event).
 - **Eviction.** An instance leaves memory 10 seconds after its last event and is constructed
   again on the next one. Keep state in storage, not only in fields.
 
@@ -422,7 +424,11 @@ let stub = counters.get_by_name("visits")?;
 match stub.call_as::<i64>("increment", (1,)).await {
     Ok(count) => println!("{count}"),
     // A method that threw: the error carries the remote name and message.
-    Err(err) if matches!(err.kind(), ErrorKind::Object) => eprintln!("increment failed: {err}"),
+    Err(err) if matches!(err.kind(), ErrorKind::Object) => eprintln!(
+        "increment failed: {} ({})",
+        err.object_message().unwrap_or_default(),
+        err.object_name().unwrap_or_default(),
+    ),
     Err(err) => return Err(err.into()),
 }
 let page = stub
@@ -440,7 +446,8 @@ let again = counters.get(&counters.id_from_string(&fresh.to_string())?);
   `serde_json::Value`, `stub.call_as::<T>` your type.
 - **Exceptions** in the object come back as the language's error with the remote `name` and
   `message`: TypeScript an `Error` with that `name`, Go `*opngw.ObjectError`, Python
-  `opngw.ObjectError`, Rust an `opngw::Error` of kind `ErrorKind::Object`. Failures of the call
+  `opngw.ObjectError`, Rust an `opngw::Error` of kind `ErrorKind::Object` with
+  `object_name()` and `object_message()` (its `Display` prints `name: message`). Failures of the call
   itself (`unavailable`, `overloaded`, `timeout`, …) keep the SDK's other error categories.
 - Location hints and jurisdictions are accepted and ignored.
 
