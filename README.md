@@ -22,6 +22,7 @@ the areas in order.
 | --- | --- | --- |
 | `get-started/` | What opngw is, quick start, concepts | everyone |
 | `developers/` | Applications, `opngw.yaml`, data services, CLI, SDK, APIs | developers |
+| `demo/` | The opngw tour: a demo application with every binding, excerpts from [opngw-demo](https://github.com/benouarets-dev/opngw-demo) | developers |
 | `administrators/` | Tenants, organizations, sign-in, protection, certificates, audit | administrators |
 | `self-hosting/` | Running opngw on your own servers: installation, nodes, backups, updates, security | operators |
 | `reference/` | Manifest schema, CLI commands, management API, error codes, limits | everyone |
@@ -145,7 +146,9 @@ scripts/check.sh
 
 Runs markdownlint (`.markdownlint-cli2.jsonc`), validates front matter and the `toc.yml` files,
 checks that relative links resolve, that images exist (with their dark variant) and have alt text,
-that every Mermaid diagram has a title and alt text, and scans for secrets with gitleaks. Needs Node.js 20+ and
+that every Mermaid diagram has a title and alt text, that the code excerpts of `demo/index.md`
+match a checkout of [opngw-demo](https://github.com/benouarets-dev/opngw-demo) next to this one
+(`OPNGW_DEMO_DIR`; skipped without one), and scans for secrets with gitleaks. Needs Node.js 20+ and
 `gitleaks`.
 
 To see the result as a site, run [opngw-developers](https://github.com/benouarets-dev/opngw-developers)

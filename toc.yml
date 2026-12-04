@@ -5,6 +5,9 @@ items:
   - name: Developers
     href: developers/
     description: Describe applications in opngw.yaml, deploy them, and use databases, storage and APIs.
+  - name: Demo
+    href: demo/
+    description: The opngw tour, a demo application that uses every binding, with its manifest and code.
   - name: Administrators
     href: administrators/
     description: Run tenants and organizations, sign-in, SSO, protection, certificates and audit.

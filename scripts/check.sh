@@ -9,6 +9,9 @@ npx -y markdownlint-cli2@0.18.1 "**/*.md"
 echo "==> front matter, toc.yml and links"
 node scripts/check-content.mjs
 
+echo "==> demo excerpts"
+node scripts/check-demo-excerpts.mjs
+
 echo "==> private hosts"
 if grep -rInE 'benouarets\.cloud|manduo' --include='*.md' --include='*.yml' . | grep -v '^./README.md'; then
   echo "private host or customer name found" >&2

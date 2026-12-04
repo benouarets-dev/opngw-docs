@@ -40,7 +40,7 @@ client ──HTTPS + API key or token──▶ gateway ──signed identity─�
 
 | You are | Start with |
 | --- | --- |
-| A **developer** building and deploying applications or APIs | [Quick start](quickstart.md), then [Developers](../developers/index.md) |
+| A **developer** building and deploying applications or APIs | [Quick start](quickstart.md), the [opngw tour](../demo/index.md), then [Developers](../developers/index.md) |
 | An **administrator** running tenants, people and security policies | [Concepts](concepts.md), then [Administrators](../administrators/index.md) |
 | An **operator** running opngw on your own servers | [Self-hosting](../self-hosting/index.md), starting with [Architecture of an installation](../self-hosting/architecture.md) |
 
