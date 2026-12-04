@@ -1,9 +1,9 @@
 ---
 title: Help desk
-description: Support tickets on opngw without e-mail - a form and an API, an inbox, an SLA workflow per ticket, live updates through Durable Objects, attachments in a bucket and a daily overview on cron.
+description: Support tickets on opngw without e-mail - a form and an API, an inbox, an SLA workflow per ticket, live updates through Durable Objects, attachments in a bucket, a daily overview on cron and agents signed in through Zero Trust.
 updated: 2026-12-04
 audience: developers
-tags: [demo, nextjs, sqlite, strata, workflows, durable-objects, websockets, service-bindings, cron, api-keys]
+tags: [demo, nextjs, sqlite, strata, workflows, durable-objects, websockets, service-bindings, cron, api-keys, zero-trust, identity]
 ---
 
 The **help desk** is a ticket system built the way you would build one on opngw, without e-mail:
@@ -20,10 +20,11 @@ of opngw-demo (MIT). Every excerpt on this page is copied from there.
 | Page | What happens on opngw |
 | --- | --- |
 | `/` (request form) | A Server Action writes the ticket, puts files into the `attachments` bucket and starts the SLA workflow |
-| `POST /api/tickets` | The same for integrations, behind an API-key route |
+| `POST /api/tickets` | The same for integrations, behind an API-key route; the app verifies the identity header |
 | `/requests/<token>` | The requester's page; the secret link is the only key (no accounts, no e-mail) |
-| `/inbox` | Views, priority filter, search and paging, the daily overview; live |
-| `/tickets/<id>` | Conversation and internal notes, properties that save on change, the SLA steps; live |
+| `/inbox` | Agents only, signed in through Zero Trust: views, priority filter, search and paging, the daily overview; live |
+| `/tickets/<id>` | Agents only: conversation and internal notes, properties that save on change, the SLA steps; live |
+| `/agent` | Agents only: the name requesters see; who the agent is comes from the verified identity header |
 
 ```mermaid title="Components and bindings of the help desk" alt="Requesters, integrations and agents reach the web component, a Next.js container. It stores tickets in the helpdesk SQLite database and files in the attachments bucket, starts an SLA workflow per ticket and publishes live events to the realtime isolate through a service binding. The realtime isolate hosts TicketChannel Durable Objects that push events to open pages over WebSockets. The SLA workflow writes reminders and escalations and publishes to the channels directly. A daily cron trigger on the realtime isolate writes the overview."
 flowchart LR
@@ -51,6 +52,8 @@ flowchart LR
 | Service binding | The container publishes to the isolate |
 | Cron trigger | The daily overview |
 | API-key route | `POST /api/tickets` |
+| Zero Trust routes | `/inbox`, `/tickets`, `/agent` for the user directory `staff` |
+| Identity header | The agent's id, groups and roles, verified by the app |
 | Variables | `SLA_PACE`: demo or standard targets |
 
 The UI comes from the [@opngw/ui](https://ui.opngw.com) registry: ticket form, list, thread,
@@ -71,8 +74,13 @@ components:
     resources: { memory: 512Mi }
     env:
       SLA_PACE: "${SLA_PACE}"
+      # The agents' identity: lib/identity.ts verifies X-Opngw-Identity against the gateways' keys
+      # (any host of the application serves them) for this component's audience. DEV_IDENTITY,
+      # the stand-in of `pnpm dev`, is never set here and is ignored on opngw.
+      IDENTITY_JWKS_URL: https://help.example.com/.well-known/opngw/jwks.json
+      IDENTITY_AUDIENCE: "${OPNGW_IDENTITY_AUDIENCE}"
     routes:
-      - host: help.example.com # replace with a host of yours
+      - host: help.example.com # replace with a host of yours, here and in IDENTITY_JWKS_URL
         access: { public: true }
         max_body: 52Mi # up to 5 attachments of 10 MB
         rate_limits:
@@ -83,11 +91,14 @@ components:
         access: { api_key: {} }
         rate_limits:
           - { key: credential, requests: 60, window_seconds: 60 }
-      # For a real help desk, put the agents' pages behind the tenant's sign-in: a user
-      # directory named `staff` and these routes (they stay offline until the directory exists).
-      # - { host: help.example.com, prefix: /inbox, access: { zero_trust: { directory: staff } } }
-      # - { host: help.example.com, prefix: /tickets, access: { zero_trust: { directory: staff } } }
-      # - { host: help.example.com, prefix: /agent, access: { zero_trust: { directory: staff } } }
+      # The agents' pages need the tenant's sign-in: people of the user directory `staff`. The
+      # routes stay offline until the directory exists (see README: "Staff sign-in").
+      - { host: help.example.com, prefix: /inbox, access: { zero_trust: { directory: staff } } }
+      - host: help.example.com
+        prefix: /tickets
+        access: { zero_trust: { directory: staff } }
+        max_body: 52Mi # replies with attachments
+      - { host: help.example.com, prefix: /agent, access: { zero_trust: { directory: staff } } }
 
   # Live updates and the daily overview: a Workers-style module that exports the TicketChannel
   # Durable Object. Pages open WebSockets on /live/...; the web container publishes through the
@@ -145,8 +156,10 @@ resources:
   live: { kind: service, application: tickets, component: realtime }
 ```
 
-- **Two routes on one host.** `/` is public, `/api` needs an API key of the tenant: the gateway
-  checks it before the container sees the request.
+- **Several routes on one host.** `/` is public, `/api` needs an API key of the tenant, and
+  `/inbox`, `/tickets` and `/agent` need a person of the user directory `staff`: the gateway
+  checks before the container sees the request, and sends who the caller is in the identity
+  header (see [Agents sign in](#agents-sign-in)).
 - **Durable Objects live in isolates.** The `realtime` isolate exports the `TicketChannel` class
   (`channels` resource). The Next.js container reaches it through the `live` service binding;
   `callers: [tickets]` lets the application call it.
@@ -372,6 +385,66 @@ breached SLAs, upserts the day's row and tells open inboxes:
   },
 ```
 
+## Agents sign in
+
+The agents' pages are Zero Trust routes for the user directory `staff`. The gateway signs agents
+in and forwards each request with a signed [identity header](../developers/identity-header.md),
+`X-Opngw-Identity`. The help desk verifies it with the same code as the shop (see
+[Staff sign-in](shop.md#staff-sign-in)): signature against the gateways' key set, issuer,
+audience and expiry. Without a valid header the agents' pages answer 401, and callers who are not
+staff (an API key) get 403:
+
+```ts title="apps/tickets/proxy.ts"
+export async function proxy(request: Request): Promise<Response | undefined> {
+  return staffDenied(request.headers)
+}
+
+export const config = { matcher: ["/inbox/:path*", "/tickets/:path*", "/agent/:path*"] }
+```
+
+The agent is the header's `sub`, the person in the directory, with their groups and roles. The
+header carries no name or e-mail address, so every agent picks the name requesters see once, at
+`/agent`; the `agents` table keeps it with the `sub`. Every page and Server Action of the agents
+starts here, because Next.js accepts any Server Action on any route, the public form included:
+
+```ts title="apps/tickets/lib/agent.ts"
+/** The agent; throws for callers who are not staff and sends agents without a name to /agent. */
+export async function requireAgent(): Promise<Agent> {
+  const agent = await withName(await requireStaff())
+  if (!agent.name) redirect("/agent")
+  return { ...agent, name: agent.name }
+}
+```
+
+The API route for integrations checks the header too. Its identity is an API key's (`key:<id>`):
+
+```ts title="apps/tickets/app/api/tickets/route.ts"
+export async function POST(request: Request) {
+  try {
+    await identityOf(request.headers)
+  } catch (error) {
+    if (!(error instanceof IdentityError)) throw error
+    return Response.json({ error: "unauthorized", reason: error.reason }, { status: 401 })
+  }
+```
+
+### Create the staff directory
+
+The three routes stay offline until the tenant has a user directory named `staff`. Until then
+requests to them arrive through the public route without an identity, and the help desk answers
+401.
+
+1. In the console, open **Identity → User directories → New user directory**. Name it `staff`, give
+   it a domain such as `id.example.com`, verify the DNS record and request the certificate (see
+   [User directories](../administrators/user-directories.md#create-a-directory)).
+2. Under **People**, choose **Invite person** for every agent, by mail or with a link. Removing a
+   person there ends their access once their gateway session (one hour by default) runs out.
+3. Open `/inbox` on your host. The gateway sends you to the sign-in page and back, then to
+   `/agent` for your name.
+
+To admit only part of the directory, create a [group](../administrators/user-directories.md#groups)
+and name it in the routes, for example `zero_trust: { directory: staff, groups: [support] }`.
+
 ## Run it locally
 
 ```sh
@@ -382,13 +455,20 @@ pnpm --filter @opngw-demo/tickets test
 
 Local mode keeps SQLite in `.dev/helpdesk.db`, the bucket and KV in memory, runs the SLA
 workflow in the dev server's process on the real clock, and starts a WebSocket server on `:3201`
-that does what the Durable Objects do, with the same channel code. Pick an agent at `/agent`.
+that does what the Durable Objects do, with the same channel code.
+
+There is no gateway locally, so `pnpm dev` sets `DEV_IDENTITY=agent`: requests without an
+identity header count as the agent `dev:agent`, and the server log says so. Pick its name at
+`/agent`. The help desk ignores the variable on opngw, and the manifest never sets it. Start
+`next dev` with another value to act as a second agent, or without it to see the agents' pages and
+the API answer 401.
 
 ## Deploy it
 
 1. Sign in at [app.opngw.com](https://app.opngw.com), or install the CLI and run `opngw login`.
 2. Fork [opngw-demo](https://github.com/benouarets-dev/opngw-demo) and replace
-   `help.example.com` in `apps/tickets/opngw.yaml` with a host of yours.
+   `help.example.com` in `apps/tickets/opngw.yaml` with a host of yours, in the routes and in
+   `IDENTITY_JWKS_URL`.
 3. Create the application: **Applications → From a connected repository**, path
    `apps/tickets`, with **Deploy on every push**. Or from a checkout:
 
@@ -400,7 +480,4 @@ that does what the Durable Objects do, with the same channel code. Pick an agent
 
 4. Create an API key in the console to call `POST /api/tickets`, and set `SLA_PACE` per
    environment if you want real targets.
-
-> [!TIP]
-> The demo's agent pages are open. For a real help desk, create a user directory `staff` and
-> uncomment the Zero Trust routes for `/inbox`, `/tickets` and `/agent` in the manifest.
+5. [Create the staff directory](#create-the-staff-directory) and invite the agents.

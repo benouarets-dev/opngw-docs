@@ -1,9 +1,9 @@
 ---
 title: Shop
-description: A Next.js shop on opngw with SQLite through Strata, carts in KV, images in a bucket, a checkout queue, a fulfilment workflow, a daily report on cron and previews per pull request.
+description: A Next.js shop on opngw with SQLite through Strata, carts in KV, images in a bucket, a checkout queue, a fulfilment workflow, a daily report on cron, previews per pull request and an admin page behind Zero Trust.
 updated: 2026-12-04
 audience: developers
-tags: [demo, nextjs, sqlite, strata, kv, bucket, queues, workflows, cron, previews]
+tags: [demo, nextjs, sqlite, strata, kv, bucket, queues, workflows, cron, previews, zero-trust, identity]
 ---
 
 **Northwind Goods** is a small shop built the way you would build one on opngw: a Next.js
@@ -23,7 +23,7 @@ of opngw-demo (MIT). Every excerpt on this page is copied from there.
 | **Add to cart**, `/cart` | The cart is JSON in KV under `cart:<visitor>`, kept 30 days |
 | **Place order** | A Server Action writes the order and sends `{ orderId }` to the `checkout` queue |
 | `/orders/<id>` | The fulfilment workflow's steps as a live timeline: reserve, payment (retried), pack, sleep, ship, deliver |
-| `/admin` | The daily reports of the cron job; new products with an image upload |
+| `/admin` | Staff only, signed in through Zero Trust: the daily reports of the cron job; new products with an image upload |
 
 ```mermaid title="Components and bindings of the shop" alt="Visitors reach the web component, a Next.js container. It reads and writes the shop SQLite database, the cache KV namespace and the images bucket, and sends placed orders to the checkout queue. The runner pushes the queue's batches to the worker isolate, which starts one fulfilment workflow per order; the workflow's steps write to SQLite. A cron trigger calls the worker once a day for the report."
 flowchart LR
@@ -72,15 +72,25 @@ components:
       command: node scripts/release.ts # Strata migrations and the seed catalogue
     health: { path: / }
     resources: { memory: 512Mi }
+    env:
+      # The staff's identity: lib/identity.ts verifies X-Opngw-Identity against the gateways' keys
+      # (any host of the application serves them) for this component's audience. DEV_IDENTITY,
+      # the stand-in of `pnpm dev`, is never set here and is ignored on opngw.
+      IDENTITY_JWKS_URL: https://shop.example.com/.well-known/opngw/jwks.json
+      IDENTITY_AUDIENCE: "${OPNGW_IDENTITY_AUDIENCE}"
     routes:
-      - host: shop.example.com # replace with a host of yours
+      - host: shop.example.com # replace with a host of yours, here and in IDENTITY_JWKS_URL
         access: { public: true }
-        max_body: 6Mi # product images on the admin page
         rate_limits:
           - { key: ip, requests: 300, window_seconds: 60 }
-      # For a real shop, put the admin page behind the tenant's sign-in: a user directory named
-      # `staff` and this route (it stays offline until the directory exists).
-      # - { host: shop.example.com, prefix: /admin, access: { zero_trust: { directory: staff } } }
+      # The admin page needs the tenant's sign-in: people of the user directory `staff`. The route
+      # stays offline until the directory exists (see README: "Staff sign-in").
+      - host: shop.example.com
+        prefix: /admin
+        access: { zero_trust: { directory: staff } }
+        max_body: 6Mi # product images
+        rate_limits:
+          - { key: ip, requests: 300, window_seconds: 60 }
 
   # Invocations only, no routes: consumes the `checkout` queue (starts one fulfilment workflow per
   # order) and builds the daily report at 00:05 UTC.
@@ -135,6 +145,9 @@ resources:
 - **Next.js runs as a container.** The `nextjs` preset builds the app on `node:22-alpine` with the
   lock file's package manager and starts `npm start` on port 3000. Durable Objects need an
   isolate, so the shop keeps its carts in KV.
+- **`/admin` is a Zero Trust route.** The gateway signs people of the user directory `staff` in
+  before it forwards a request there; see [Staff sign-in](#staff-sign-in). `IDENTITY_JWKS_URL`
+  and `IDENTITY_AUDIENCE` tell the shop how to verify what the gateway sends.
 - **The isolates share one image.** `worker/Dockerfile` bundles `worker/index.ts` and
   `worker/workflow.ts` with esbuild; `isolate.main` picks the module of each component.
 
@@ -423,6 +436,126 @@ and seeds the catalogue. It sleeps after 15 idle minutes.
 > (`images`). Until it does, pull requests of the shop deploy no preview; the manifest is ready
 > for it.
 
+## Staff sign-in
+
+`/admin` is for the people who run the shop. Two layers keep it closed:
+
+1. **The gateway signs people in.** On the Zero Trust route for `/admin`, a browser without a
+   session goes to the sign-in page of the user directory `staff`. Afterwards the gateway forwards
+   every request with a signed [identity header](../developers/identity-header.md):
+   `X-Opngw-Identity`, an EdDSA JWS for this component only, valid for 60 seconds.
+2. **The shop verifies the header.** A header is only worth something when the application checks
+   it, so a request that reaches the container another way gets nothing.
+
+`@opngw/sdk` has no verifier yet, so the shop has its own, on WebCrypto without a dependency. It
+takes the key named by `kid` from the gateways' key set (fetched again once for an unknown `kid`),
+then checks the signature, issuer, audience and time:
+
+```ts title="apps/shop/lib/identity.ts"
+export async function verifyIdentity(
+  token: string,
+  options: { keys: KeySource; audience: string; now?: number },
+): Promise<Identity> {
+  const parts = token.trim().split(".")
+  if (parts.length !== 3) throw new IdentityError("malformed")
+  const [head, body, signature] = parts as [string, string, string]
+  const header = json(head)
+  if (header.alg !== "EdDSA" || header.typ !== TOKEN_TYPE || typeof header.kid !== "string") {
+    throw new IdentityError("malformed")
+  }
+  const find = (keys: Jwk[]) =>
+    keys.find((k) => k.kid === header.kid && k.kty === "OKP" && k.crv === "Ed25519")
+  const jwk = find(await options.keys(false)) ?? find(await options.keys(true))
+  if (!jwk) throw new IdentityError("unknown_key")
+  let valid: boolean
+  try {
+    valid = await crypto.subtle.verify(
+      { name: "Ed25519" },
+      await publicKey(jwk),
+      base64url(signature),
+      new TextEncoder().encode(`${head}.${body}`),
+    )
+  } catch {
+    valid = false
+  }
+  if (!valid) throw new IdentityError("invalid")
+  const claims = json(body)
+  if (claims.iss !== ISSUER || claims.aud !== options.audience) throw new IdentityError("invalid")
+  const { iat, exp } = claims
+  const subject = text(claims.sub)
+  const authMethod = text(claims.auth_method)
+  if (typeof iat !== "number" || typeof exp !== "number" || !subject || !authMethod) {
+    throw new IdentityError("malformed")
+  }
+  const now = options.now ?? Math.floor(Date.now() / 1000)
+  if (now > exp + LEEWAY || iat > now + LEEWAY) throw new IdentityError("expired")
+  return {
+    subject,
+    authMethod,
+    tenant: text(claims.tenant),
+    issuer: text(claims.issuer),
+    scopes: strings(claims.scopes),
+    permissions: strings(claims.permissions),
+    tokenId: text(claims.jti),
+    requestId: text(claims.request_id),
+  }
+}
+```
+
+On a Zero Trust route the gateway puts the person's directory groups into `scopes` and their roles
+into `permissions`. Staff are callers the gateway signed in that way; an API key or OAuth token is
+a valid caller, but not staff:
+
+```ts title="apps/shop/lib/identity.ts"
+/**
+ * Staff are the people the gateway signed in on this component's Zero Trust routes (the `staff`
+ * directory). API keys and OAuth tokens are callers too, but not staff.
+ */
+export const isStaff = (identity: Identity) => identity.authMethod === "zero_trust"
+```
+
+`proxy.ts` answers before anything renders: 401 without a valid header, 403 for a caller who is
+not staff.
+
+```ts title="apps/shop/proxy.ts"
+export async function proxy(request: Request): Promise<Response | undefined> {
+  return staffDenied(request.headers)
+}
+
+export const config = { matcher: ["/admin/:path*"] }
+```
+
+Next.js accepts any Server Action on any route, the public storefront included, so the admin's
+actions check again:
+
+```ts title="apps/shop/app/actions.ts"
+// The admin page's actions. Next.js accepts any action on any route, the storefront's included,
+// so they check for staff themselves: a valid X-Opngw-Identity from the Zero Trust route.
+export async function saveProduct(_: FormState, data: FormData): Promise<FormState> {
+  await requireStaff()
+```
+
+`IDENTITY_JWKS_URL` is the key set on a host of the application (every gateway serves the keys of
+all gateways at `/.well-known/opngw/jwks.json`), and `IDENTITY_AUDIENCE` is
+`${OPNGW_IDENTITY_AUDIENCE}`, the component's pool. Without both the shop rejects every header.
+
+### Create the staff directory
+
+The `/admin` route stays offline until the tenant has a user directory named `staff`. Until then
+requests to `/admin` arrive through the public route without an identity, and the shop answers
+401.
+
+1. In the console, open **Identity → User directories → New user directory**. Name it `staff`, give
+   it a domain such as `id.example.com`, verify the DNS record and request the certificate (see
+   [User directories](../administrators/user-directories.md#create-a-directory)).
+2. Under **People**, choose **Invite person** for everyone who runs the shop, by mail or with a
+   link. Removing a person there ends their access once their gateway session (one hour by
+   default) runs out.
+3. Open `/admin` on your host. The gateway sends you to the sign-in page and back.
+
+To admit only part of the directory, create a [group](../administrators/user-directories.md#groups)
+and name it in the route, for example `zero_trust: { directory: staff, groups: [shop-admins] }`.
+
 ## Run it locally
 
 Needs Node.js 22.18+ and pnpm. Until `@opngw/sdk` and `@opngw/strata` are on npm, checkouts of
@@ -439,6 +572,11 @@ queue and the bucket in memory, and the queue consumer and the workflow in the d
 process on the real clock, so the order page shows the retry and the sleeps as they happen.
 **Build today's report** on `/admin` runs what the cron job runs.
 
+There is no gateway locally, so `pnpm dev` sets `DEV_IDENTITY=admin`: requests without an identity
+header count as the staff member `dev:admin`, and the server log says so. The shop ignores the
+variable on opngw, and the manifest never sets it. Start `next dev` without it to see `/admin`
+answer 401.
+
 ## Deploy it
 
 1. Sign in at [app.opngw.com](https://app.opngw.com), or install the CLI and sign in:
@@ -449,7 +587,8 @@ process on the real clock, so the order page shows the retry and the sleeps as t
    ```
 
 2. Fork [opngw-demo](https://github.com/benouarets-dev/opngw-demo) and replace
-   `shop.example.com` in `apps/shop/opngw.yaml` with a host of yours.
+   `shop.example.com` in `apps/shop/opngw.yaml` with a host of yours, in the routes and in
+   `IDENTITY_JWKS_URL`.
 3. Create the application in the console: **Applications → From a connected repository**, path
    `apps/shop`, with **Deploy on every push**. Or from a checkout:
 
@@ -461,7 +600,5 @@ process on the real clock, so the order page shows the retry and the sleeps as t
 
 4. Nothing has to be entered: the resources are created per environment and the release step
    migrates and seeds the database. Open a pull request to get a preview.
-
-> [!TIP]
-> The demo's `/admin` is open. For a real shop, create a user directory `staff` and uncomment the
-> Zero Trust route for `/admin` in the manifest.
+5. [Create the staff directory](#create-the-staff-directory) and invite the people who run the
+   shop.
