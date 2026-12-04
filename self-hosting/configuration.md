@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: The essential settings of control.toml, including the platform API, sessions, ACME, user directories, mail, email sending, hosting and mobile app notifications.
+description: The essential settings of control.toml, including the platform API, sessions, ACME, user directories, mail, email sending and routing, hosting and mobile app notifications.
 updated: 2026-12-04
 audience: operators
 tags: [configuration, control-toml, gateway-toml, settings]
@@ -259,6 +259,48 @@ host = "127.0.0.1"
 port = 1025
 security = "none"
 ```
+
+## Email routing
+
+[Receiving mail](../developers/email.md#receive-email) for tenants' domains
+([ADR-0111](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0111-email-routing.md))
+needs email sending (above) and edges that listen on port 25. The control plane names the edges'
+mail hosts; every routing domain's MX records point at them:
+
+```toml title="control.toml"
+[email.routing]
+mx = ["mx1.example.com", "mx2.example.com"]   # the edges' [smtp] hostname, in order of preference
+```
+
+```toml title="edge.toml"
+[smtp]
+address = "[::]:25"                 # a high port such as 2525 in development
+hostname = "mx1.example.com"        # banner, EHLO and Received; an A/AAAA record to this edge
+# max_message_bytes = 26214400      # 25 MiB, the most
+# max_recipients = 50               # per message, at most 100
+# messages_per_minute_per_ip = 30
+# max_connections = 512
+# max_connections_per_ip = 8
+# require_tls = false               # refuse MAIL FROM before STARTTLS
+```
+
+- **Port 25** must be reachable from the internet. Many cloud providers block it by default
+  (inbound or outbound); open it or ask for it to be opened.
+- **STARTTLS** uses the edge's listener certificates (the same as HTTPS, chosen by SNI); give the
+  edge a certificate for its mail host name.
+- **SPF, DKIM and DMARC** are checked on the edge with the system resolver; a message that fails
+  DMARC under `p=reject` is rejected.
+- **The control plane** decides about every recipient and message over the node channel (the
+  `opngw.mail.v1.Mail` service next to `Sync`); while it cannot be reached, senders get `451` and
+  retry. Nothing is stored on the edge or the control plane except the activity log (30 days,
+  without contents).
+- **Forwarded mail** goes out through `[email.relay]` with an SRS envelope sender on each domain's
+  return-path subdomain, whose SPF record already authorizes the relay. The relay must accept
+  messages it did not sign and must not rewrite them. The SRS key is created on first use and
+  sealed in the database; every control plane uses the same one.
+
+For development, run an edge with `address = "127.0.0.1:2525"` and send to it with any SMTP
+client, for example `swaks --server 127.0.0.1:2525 --to info@example.com`.
 
 ## Hosted applications
 

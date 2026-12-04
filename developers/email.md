@@ -1,9 +1,9 @@
 ---
-title: Send email
-description: Verify a sending domain, create a sending key and send DKIM-signed transactional mail through the send API.
+title: Send and receive email
+description: Verify a domain, send DKIM-signed transactional mail through the send API, and receive mail at the domain with routing rules, verified forwarding and email() handlers.
 updated: 2026-12-04
 audience: developers
-tags: [email, dkim, spf, dmarc, smtp, api]
+tags: [email, dkim, spf, dmarc, smtp, api, routing, mx, srs]
 ---
 
 opngw sends transactional mail for your applications, like Cloudflare Email Sending
@@ -12,6 +12,13 @@ you verify a domain once, your application sends through an HTTPS API with a sen
 opngw signs every message with the domain's DKIM key, queues it, retries temporary failures and
 reports its status. Your domain's existing mail setup (Microsoft 365, Google Workspace or any
 other provider) keeps working unchanged: opngw adds records under new names only.
+
+opngw also receives mail for the domain, like Cloudflare Email Routing
+([ADR-0111](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0111-email-routing.md)):
+see [Receive email](#receive-email) below. Both use the same domain and the same verification.
+
+In the tenant console, everything is under **Email**: domains with their DNS records, sending
+keys, routing rules, destination addresses and the activity of routed mail.
 
 ## Add a sending domain
 
@@ -189,11 +196,177 @@ recipients and the size, never the subject or the content.
 
 > [!NOTE]
 > **Coming next:** an `email` binding with `env.mail.send()` in `@opngw/sdk`, SMTP submission,
-> automatic DNS through your DNS provider, a suppression list for bounces and complaints, delivery
-> events with webhooks, and email in the console.
+> automatic DNS through your DNS provider, a suppression list for bounces and complaints, and
+> delivery events with webhooks.
+
+## Receive email
+
+opngw's edges accept mail for your domain and route it by rules you set per address: forward it
+to an inbox of yours, drop it, or hand it to your application's `email()` handler. Nothing of a
+message is stored: opngw handles it while the sending server waits, and a temporary problem
+makes that server try again later, as every mail server does.
+
+### Turn on receiving
+
+The domain must be a **verified sending domain** (above): its DKIM and return-path records prove
+it is yours, so receiving needs no second verification.
+
+```sh
+curl -X PUT -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"enabled": true, "subaddressing": true}' \
+  "https://app.opngw.com/api/v1/tenants/$TENANT/email/routing/domains/example.com"
+```
+
+The answer lists the MX records to create, and the domain's plan under
+`GET …/email/domains/example.com` shows them too:
+
+| Record | Name | Value |
+| --- | --- | --- |
+| `routing_mx` | `example.com` | `MX 10 <mail host of your installation>` (and further hosts with 20, 30, …) |
+| `routing_bounce_mx` | `opngw-bounce.example.com` | The same hosts, so bounces of forwarded mail come back |
+
+> [!IMPORTANT]
+> The MX records at your domain decide where its mail goes. Pointing them at opngw **replaces your
+> current mail provider** for this domain. To keep your mailboxes elsewhere, receive with opngw on
+> a subdomain such as `in.example.com`, or forward from opngw to those mailboxes.
+
+Check the records with `POST …/email/routing/domains/example.com/verify`: the status becomes
+`active` once every planned host is found and no other. Other MX hosts next to opngw's are a
+`conflict`, because senders would split the mail between them. A domain receives mail for one
+tenant of an installation (`409 domain_routed_elsewhere`).
+
+### Destination addresses
+
+Mail is forwarded only to addresses that confirmed it. Add the inbox:
+
+```sh
+curl -X POST -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"address": "me@inbox.example"}' \
+  "https://app.opngw.com/api/v1/tenants/$TENANT/email/routing/destinations"
+```
+
+opngw sends a verification mail from `opngw-verify@<your domain>` (through the send queue, signed
+like any message). Its link opens a page with a **Confirm** button; opening the link alone
+confirms nothing, so mail scanners that follow links cannot confirm for you. The link works for
+24 hours; `POST …/destinations/{id}/resend` sends a new one (at most once a minute).
+
+### Rules
+
+```sh
+curl -X POST -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"domain": "example.com", "match": "address", "local_part": "info",
+       "action": "forward", "destinations": ["me@inbox.example"]}' \
+  "https://app.opngw.com/api/v1/tenants/$TENANT/email/routing/rules"
+```
+
+| Field | |
+| --- | --- |
+| `match` | `address` (one `local_part`, e.g. `info`) or `catch_all` (every address without a rule) |
+| `action` | `forward` (1–5 `destinations`), `drop` (accept and discard) or `worker` (an application's `email()` handler, below) |
+| `enabled` | `false` keeps the rule without using it |
+
+A recipient finds its rule in this order: the rule for its address, with **subaddressing** the
+rule for the part before `+` (`orders+42@` → `orders@`), then the catch-all. Without a rule the
+sending server gets `550 No such user here`. Rules of a domain are listed with
+`GET …/email/routing/rules?domain=example.com`; `PUT` and `DELETE …/rules/{id}` change and remove
+one.
+
+Forwarded mail keeps every byte of the original (its DKIM signature stays valid) and gets a new
+envelope sender through **SRS** (`SRS0=…@opngw-bounce.example.com`), so SPF passes at the
+destination. Bounces to that address go back to the original sender.
+
+### Handle mail in your application
+
+A component that declares an `email()` handler receives the mail of `worker` rules:
+
+```yaml title="opngw.yaml"
+components:
+  web:
+    port: 8080
+    triggers:
+      email: true
+```
+
+```sh
+curl -X POST -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"domain": "example.com", "match": "address", "local_part": "orders", "action": "worker",
+       "worker": {"application_id": "<id>", "environment": "production", "component": "web"}}' \
+  "https://app.opngw.com/api/v1/tenants/$TENANT/email/routing/rules"
+```
+
+opngw calls the component like a cron trigger: `POST /.opngw/v1/email` with
+`authorization: Bearer $OPNGW_INVOCATION_TOKEN` (compare it in constant time), waking a sleeping
+environment first. The body:
+
+```json
+{
+  "version": 1,
+  "id": "4F3A…",
+  "from": "alice@sender.example",
+  "to": "orders+42@example.com",
+  "domain": "example.com",
+  "received_at": "2026-12-04T10:00:00Z",
+  "headers": [["From", "Alice <alice@sender.example>"], ["Subject", "Order 42"]],
+  "subject": "Order 42",
+  "message_id": "<m42@sender.example>",
+  "text": "Please ship it.",
+  "html": null,
+  "attachments": [{ "filename": "order.pdf", "content_type": "application/pdf", "size": 52311 }],
+  "raw": "<the whole message, base64>",
+  "raw_size": 61022,
+  "truncated": false,
+  "auth": { "spf": "pass", "dkim": "pass", "dmarc": "pass", "dmarc_policy": "reject" }
+}
+```
+
+Answer `200` with what should happen, like the calls of a Workers `email()` handler:
+
+```json
+{
+  "reject": "Unknown order",
+  "forward": [{ "to": "me@inbox.example", "headers": { "X-Ticket": "42" } }],
+  "reply": [{ "subject": "Re: Order 42", "text": "Your order ships tomorrow." }]
+}
+```
+
+- `reject` (`setReject`) answers the sender `550 5.7.1 <reason>`; nothing else happens.
+- `forward` goes only to verified destinations, with SRS; extra headers only `X-…`.
+- `reply` (one) goes to the envelope sender through the send queue, From the address the mail was
+  sent to, with `In-Reply-To` and `References`. Bounces, automatic mail (`Auto-Submitted`) and
+  mail that failed DMARC get no reply. A `raw` MIME message (base64) is accepted too, if its only
+  From is that address.
+- An empty answer or `{}` means handled. Any other status, a timeout (60 s) or a broken answer is
+  a temporary failure: the sender delivers again, so the handler may run more than once.
+
+Messages for applications can be at most about 768 KiB (the invocation limit is 1 MiB; between
+the two, `text` and `html` are left out and `truncated` is `true`); larger ones are refused with
+`552`. The `email()` handler of isolates and `@opngw/sdk` (`ForwardableEmailMessage` with
+`setReject`, `forward`, `reply`) follow; until then, answer the call yourself.
+
+### Activity and metrics
+
+`GET …/email/routing/activity` lists one entry per recipient for 30 days, newest first
+(`domain`, `outcome`, `offset`, `limit`): envelope sender and recipient, the rule, the outcome
+(`forwarded`, `dropped`, `rejected`, `handled`, `failed`, `bounced`), the reason, SPF, DKIM,
+DMARC, TLS and the size. Subjects, headers and contents are never stored.
+`GET …/email/routing/metrics?days=7` returns the totals per outcome and one row per day.
+
+### What senders see
+
+| Answer | When |
+| --- | --- |
+| `250` | Accepted (forwarded, dropped, handled) |
+| `550 5.1.1` | No rule for the address |
+| `550 5.7.1` | Not a receiving domain (no relaying), DMARC failure under `p=reject`, or `reject` of a handler |
+| `451` | Temporary: a destination still waits for confirmation, the relay or the application failed |
+| `552 5.3.4` | Larger than 25 MiB (or than the invocation limit for applications) |
+| `452 4.5.3` | More than 50 recipients in one message |
+| `421 4.7.0` | Too many messages (30 a minute) or connections from one address |
 
 ## Self-hosted installations
 
 > [!NOTE]
 > **Self-hosting:** email sending needs an upstream SMTP relay in `control.toml`; without it the
 > email endpoints answer `503`. See [Configuration](../self-hosting/configuration.md#email-sending).
+> Receiving needs `[email.routing]` and edges that listen on port 25; see
+> [Configuration](../self-hosting/configuration.md#email-routing).

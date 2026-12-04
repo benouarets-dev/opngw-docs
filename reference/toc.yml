@@ -31,6 +31,8 @@ items:
         href: api/registry.md
       - name: Email
         href: api/email.md
+      - name: Email routing
+        href: api/email-routing.md
       - name: Logs
         href: api/logs.md
       - name: ACME

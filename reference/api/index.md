@@ -49,6 +49,7 @@ of your installation wins.
 | [databases](databases.md) | SQLite databases and tokens, managed PostgreSQL |
 | [registry](registry.md) | Image registries of the organizations |
 | [email](email.md) | Email sending: domains, sending keys, messages |
+| [email-routing](email-routing.md) | Email routing: routing domains, rules, destination addresses, activity |
 | [logs](logs.md) | Traffic log, retention periods and log export |
 | [sso](sso.md) | Console single sign-on and SCIM |
 | [user directories](user-directories.md) | User directories, applications and people |
