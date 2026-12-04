@@ -3,7 +3,7 @@ title: SDK and Strata
 description: Use bindings from code with @opngw/sdk, and typed schemas, queries and migrations with the Strata ORM.
 updated: 2026-12-04
 audience: developers
-tags: [sdk, strata, orm, bindings, typescript, go, workflows]
+tags: [sdk, strata, orm, bindings, typescript, go, python, workflows]
 ---
 
 Two libraries make [bindings](bindings.md) pleasant to use from code. Both are released on their
@@ -11,11 +11,11 @@ own, independently of opngw:
 
 | Package | What it is | Repository |
 | --- | --- | --- |
-| `@opngw/sdk` and the Go module `github.com/benouarets-dev/opngw-sdk` | The client for an environment's bindings, modelled on the `env` of Cloudflare Workers: SQLite like D1, buckets like R2, PostgreSQL like Hyperdrive, service bindings; handlers for cron triggers and durable workflows | [opngw-sdk](https://github.com/benouarets-dev/opngw-sdk) |
+| `@opngw/sdk`, the Go module `github.com/benouarets-dev/opngw-sdk` and `opngw-sdk` on PyPI | The client for an environment's bindings, modelled on the `env` of Cloudflare Workers: SQLite like D1, buckets like R2, PostgreSQL like Hyperdrive, service bindings; handlers for cron triggers and durable workflows | [opngw-sdk](https://github.com/benouarets-dev/opngw-sdk) |
 | `@opngw/strata` | The opngw ORM: schema as TypeScript code, typed queries, relational queries and generated SQL migrations for SQLite and PostgreSQL; typed Go code from the same schema | [opngw-strata](https://github.com/benouarets-dev/opngw-strata) |
 
 > [!NOTE]
-> Both packages are at version 0.1. The SDK exists for TypeScript/JavaScript and Go; Python,
+> Both packages are at version 0.1. The SDK exists for TypeScript/JavaScript, Go and Python;
 > Rust, .NET and Java come later. The repositories' READMEs are the full reference.
 
 ## @opngw/sdk
@@ -148,6 +148,63 @@ http.ListenAndServe(":8080", &opngw.Invocations{Scheduled: cleanUp, Workflow: ch
 The module has no dependencies. Every call takes a context; errors are `*opngw.Error` and match
 their category with `errors.Is` (`opngw.ErrObjectNotFound`, `opngw.ErrUnavailable`, …). Go runs
 in containers; isolates run JavaScript, TypeScript and Wasm.
+
+## Python
+
+```sh
+pip install opngw-sdk   # or: uv add opngw-sdk
+```
+
+```python title="app.py"
+import opngw
+
+env = opngw.from_env()  # OPNGW_BINDINGS_URL, OPNGW_BINDINGS
+
+cache = env.sqlite("cache")  # like D1
+rows = cache.prepare("select * from carts where id = ?").bind(7).all().results
+
+files = env.bucket("files")  # like R2
+with files.get("receipts/1.pdf", range=opngw.Range(offset=0, length=1024)) as obj:
+    head = obj.read()
+
+dsn = env.postgres("db").connection_string()  # like Hyperdrive, for psycopg or asyncpg
+config = env.kv("config")  # like Workers KV
+config.put("flags", '{"beta": true}', expiration_ttl=3600)
+env.queue("jobs").send({"order": 7})  # like Cloudflare Queues
+env.workflow("checkout").create(id="order-7", params={"order": 7})
+res = env.service("payments").fetch("http://payments/charges", method="POST", json={"amount": 7})
+```
+
+The package needs Python 3.10 or newer, is typed and has no dependencies. It has the Go SDK's
+bindings and error categories, with one exception class per category
+(`opngw.ObjectNotFoundError`, `opngw.KeyNotFoundError`, `opngw.UnavailableError`, …).
+Integers beyond ±(2^53 − 1) come back from SQLite as decimal strings; `row.get_int("id")` reads
+them exactly. The proxy pools PostgreSQL by transaction: with psycopg 3, pass
+`prepare_threshold=None`.
+
+For asyncio applications, `opngw.aio.from_env()` (or `env.aio`) gives the same bindings with
+`async` methods; they run the client in worker threads, so the event loop never blocks.
+
+`opngw.Invocations` answers [cron triggers and workflows](applications/workflows.md) and
+[queue consumers](queues.md) in front of an ASGI or WSGI application. Handlers and workflows may
+be `def` or `async def`:
+
+```python title="main.py"
+from opngw import AsyncStep, Invocations, WorkflowEvent
+
+async def checkout(event: WorkflowEvent, step: AsyncStep) -> object:
+    reservation = await step.do("reserve", lambda: reserve(event.payload))  # runs once
+    await step.sleep("cool-off", "10 minutes")
+    approval = await step.wait_for_event("approval", type="approved", timeout="1 day")
+    return {"reservation": reservation, "approved_by": approval.payload}
+
+invocations = Invocations(scheduled=clean_up, queue=ship, workflow=checkout)
+app = invocations.asgi(fastapi_app)                        # FastAPI, Starlette
+flask_app.wsgi_app = invocations.wsgi(flask_app.wsgi_app)  # Flask
+```
+
+Python runs in containers; Durable Objects live in isolates, so `env.durable_object(name)`
+raises `UnsupportedError` (`unsupported_in_containers`).
 
 ## Strata
 
