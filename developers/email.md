@@ -22,21 +22,31 @@ keys, routing rules, destination addresses and the activity of routed mail.
 
 ## Add a sending domain
 
-Add the domain you send from. It can be your main domain or a subdomain such as
+Choose the DNS **zone** you send from and, optionally, a **subdomain** of it. Without a
+subdomain opngw sends as the zone itself (`noreply@example.com`), next to your current mail
+provider; with one (`mail`), From addresses and every record opngw needs live under
 `mail.example.com`:
 
 ```sh
 curl -X POST -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
-  -d '{"domain": "example.com"}' \
+  -d '{"zone": "example.com", "subdomain": ""}' \
   "https://app.opngw.com/api/v1/tenants/$TENANT/email/domains"
 ```
 
-opngw creates a DKIM key for the domain (the private key stays in opngw's vault) and answers with
-the domain's DNS plan, the records to create at your DNS provider:
+`{"domain": "example.com"}` works as well (the domain is then its own zone). In the console,
+**Email → Add domain** asks for the same in two steps: *Select domain* (the zone, with your
+organization's domains as suggestions, and the subdomain — leave it blank for the top level),
+then *Verify and activate* with the records to add.
+
+opngw creates a DKIM key for the domain (the private key stays in opngw's vault), looks at the
+mail records the zone already has, and answers with the domain's DNS plan, the records to create
+at your DNS provider:
 
 ```json
 {
   "domain": "example.com",
+  "zone": "example.com",
+  "subdomain": "",
   "status": "pending",
   "selector": "opngw3f2a9c1b",
   "return_path": "opngw-bounce.example.com",
@@ -50,7 +60,9 @@ the domain's DNS plan, the records to create at your DNS provider:
       "value": "<bounce-host>", "priority": 10, "required": false, "status": "unchecked" },
     { "purpose": "dmarc", "type": "TXT", "name": "_dmarc.example.com",
       "value": "v=DMARC1; p=none", "required": false, "status": "unchecked" }
-  ]
+  ],
+  "existing": [],
+  "dmarc": null
 }
 ```
 
@@ -61,13 +73,76 @@ Copy the records exactly as listed; the SPF value names the servers that deliver
 | **DKIM** | Receivers check the signature of every message against this key. The selector is new, so it never touches a DKIM key of your mail provider. |
 | **Return-path SPF** | Bounces go to `opngw-bounce.<domain>`, and SPF is checked for that name. Your domain's own SPF record stays as it is. |
 | **Return-path MX** | Optional; where bounces are delivered. |
-| **DMARC** | Only if your domain has no DMARC record yet. If it has one, keep it: opngw's DKIM signature aligns with it. |
+| **DMARC** | Only if your domain has no DMARC record yet (for a subdomain: neither its own nor the zone's). If it has one, keep it: opngw's DKIM signature aligns with it. |
 
 > [!IMPORTANT]
 > opngw never asks you to change records at your domain's apex: no new SPF record, no MX change.
 > If the return-path name already holds a different SPF record, verification reports a
 > `conflict`; opngw does not add a second SPF record, because two SPF records at one name break
 > SPF.
+
+## Alongside Microsoft 365 or Google Workspace
+
+Most domains already have a mail provider, and often other services that send for them. opngw
+works next to all of them, as Cloudflare Email Sending does: it adds records under names of its
+own and never edits, replaces or deletes a record of your provider. The answer lists what the
+zone already has under `existing`, each with its `role` and, where recognisable, its `provider`
+— in the console: *Existing records, kept*.
+
+A worked example: `contoso.example` receives and sends its mail through Microsoft 365, has a
+Google site verification, and Cloudflare sends for it on its own `cf-bounce` subdomain:
+
+| Type | Name | Value | Belongs to |
+| --- | --- | --- | --- |
+| MX | `contoso.example` | `0 contoso-example.mail.protection.outlook.com` | Microsoft 365 (incoming mail) |
+| TXT | `contoso.example` | `v=spf1 include:spf.protection.outlook.com -all` | Microsoft 365 (SPF) |
+| TXT | `contoso.example` | `MS=ms12345678` | Microsoft 365 (verification) |
+| TXT | `contoso.example` | `google-site-verification=…` | Google (verification) |
+| TXT | `_dmarc.contoso.example` | `v=DMARC1; p=reject;` | DMARC |
+| CNAME | `autodiscover.contoso.example` | `autodiscover.outlook.com` | Microsoft 365 (Autodiscover) |
+| CNAME | `enterpriseenrollment.contoso.example` | `enterpriseenrollment-s.manage.microsoft.com` | Microsoft 365 (device management) |
+| CNAME | `enterpriseregistration.contoso.example` | `enterpriseregistration.windows.net` | Microsoft 365 (device management) |
+| CNAME | `selector1._domainkey.contoso.example`, `selector2._domainkey…` | `selector1-contoso-example._domainkey.contoso.onmicrosoft.com`, … | Microsoft 365 (DKIM) |
+| MX | `cf-bounce.contoso.example` | `route1/2/3.mx.cloudflare.net` | Cloudflare (its sending subdomain) |
+| TXT | `cf-bounce.contoso.example` | `v=spf1 include:_spf.mx.cloudflare.net ~all` | Cloudflare (its sending subdomain) |
+| TXT | `cf-bounce._domainkey.contoso.example` | `v=DKIM1; …` | Cloudflare (DKIM) |
+
+Adding `{"zone": "contoso.example"}` proposes exactly two names, both opngw's own:
+
+| Type | Name | Value |
+| --- | --- | --- |
+| TXT | `opngw3f2a9c1b._domainkey.contoso.example` | `v=DKIM1; k=rsa; p=…` |
+| TXT | `opngw-bounce.contoso.example` | `v=spf1 include:<relay-spf> -all` |
+| MX | `opngw-bounce.contoso.example` | `<bounce-host>` (optional, if your installation runs one) |
+
+No DMARC record is proposed, because the domain has one. Everything in the first table is listed
+as kept. The answer's `dmarc` says how mail from opngw meets the existing policy:
+
+```json
+"dmarc": {
+  "name": "_dmarc.contoso.example", "record": "v=DMARC1; p=reject;", "policy": "reject",
+  "inherited": false, "adkim": "r", "aspf": "r",
+  "dkim_aligned": true, "spf_aligned": true, "passes": true,
+  "detail": "_dmarc.contoso.example (reject) is kept. DKIM signs with d=contoso.example, …"
+}
+```
+
+`p=reject` is no obstacle: every message is DKIM-signed with `d=contoso.example`, the From
+domain, so DMARC passes through DKIM (relaxed or strict alignment). SPF passes on
+`opngw-bounce.contoso.example` and aligns under relaxed SPF alignment; a policy with `aspf=s`
+leaves DMARC to DKIM alone. Microsoft 365 keeps sending with its own SPF and DKIM, and
+Cloudflare keeps `cf-bounce` — opngw's names never collide with theirs.
+
+**On a subdomain instead:** `{"zone": "contoso.example", "subdomain": "mail"}` puts every opngw
+record below `mail.contoso.example` (`opngw…._domainkey.mail.contoso.example`,
+`opngw-bounce.mail.contoso.example`), and mail goes out from `…@mail.contoso.example`. The zone's
+DMARC record applies to the subdomain (its `sp`, or `p`), so again no DMARC record is proposed.
+
+opngw looks at the names mail providers use (it cannot list a zone): Microsoft 365, Google
+Workspace (`aspmx.l.google.com`, `_spf.google.com`, `google._domainkey`), Cloudflare, Amazon SES,
+SendGrid, Mailgun, Mailchimp and Zoho are recognised. A record it does not know is simply not
+listed — and still never touched. When automatic DNS comes, it will change or delete only
+records opngw created itself.
 
 ## Verify the domain
 
@@ -217,18 +292,38 @@ curl -X PUT -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: applicatio
   "https://app.opngw.com/api/v1/tenants/$TENANT/email/routing/domains/example.com"
 ```
 
-The answer lists the MX records to create, and the domain's plan under
-`GET …/email/domains/example.com` shows them too:
+If the domain has no MX records yet, it receives at the domain itself. The answer lists the MX
+records to create, and the domain's plan under `GET …/email/domains/example.com` shows them too:
 
 | Record | Name | Value |
 | --- | --- | --- |
 | `routing_mx` | `example.com` | `MX 10 <mail host of your installation>` (and further hosts with 20, 30, …) |
 | `routing_bounce_mx` | `opngw-bounce.example.com` | The same hosts, so bounces of forwarded mail come back |
 
+#### Next to an existing mail provider: a subdomain
+
+If another provider receives the domain's mail (its MX records point at Microsoft 365, Google
+Workspace or anyone else), opngw does not take the domain over. Turning receiving on without a
+subdomain answers `409 foreign_mx` with the provider's hosts and a free subdomain; the routing
+view shows the same as `foreign_mx` and `suggested_subdomain`. Receive at that subdomain:
+
+```sh
+curl -X PUT -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"enabled": true, "subdomain": "in"}' \
+  "https://app.opngw.com/api/v1/tenants/$TENANT/email/routing/domains/contoso.example"
+```
+
+Rules and addresses then live at `in.contoso.example` (`orders@in.contoso.example`), the answer's
+`address_domain`. The plan adds MX records at `in.contoso.example` only, plus the bounce MX on
+`opngw-bounce.contoso.example`; the MX records of `contoso.example` stay Microsoft 365's. In the
+console, the domain page's *Receiving* section offers the suggested subdomain.
+
 > [!IMPORTANT]
-> The MX records at your domain decide where its mail goes. Pointing them at opngw **replaces your
-> current mail provider** for this domain. To keep your mailboxes elsewhere, receive with opngw on
-> a subdomain such as `in.example.com`, or forward from opngw to those mailboxes.
+> Taking the domain itself over is possible, but only explicitly: `{"enabled": true, "subdomain":
+> "", "takeover_apex": true}` (in the console: **Take over domain**, behind a confirmation). The
+> answer carries a `warning`: pointing the domain's MX records at opngw **replaces your current
+> mail provider** for every address of the domain, and mail to addresses without a rule is
+> rejected. opngw never changes the MX records itself.
 
 Check the records with `POST …/email/routing/domains/example.com/verify`: the status becomes
 `active` once every planned host is found and no other. Other MX hosts next to opngw's are a
