@@ -135,6 +135,8 @@ for (const file of pages) {
     counts.set(base, n + 1)
     slugs.add(n ? `${base}-${n}` : base)
   }
+  // Explicit HTML anchors (`<a id="…"></a>`) are link targets as well.
+  for (const a of noCode.matchAll(/<a id="([^"]+)"><\/a>/g)) slugs.add(a[1])
   headingSlugs.set(file, slugs)
 }
 
