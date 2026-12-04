@@ -205,8 +205,10 @@ for 30 days.
 
 The history lists entries with `seq`, `at`, `type`, `step` and `detail`: `created`, every `call`
 (`duration_ms`, `http_status`, `error`), every recorded `step` (`status`, `attempts`, `error`),
-the state a call ended in (`sleeping`, `waiting`, `retrying`, `complete`, `errored`) and what was
-done from outside (`event`, `paused`, `resumed`, `terminated`, `restarted`, `retried`). `limit` is
+the state a call ended in (`sleeping`, `waiting`, `retrying` with the step, `attempts`, `limit`
+and `delay_ms`, `complete`, `errored` — with `code` `retries_exhausted` or `invocation_limit` when
+a limit ended it) and what was done from outside (`event`, `paused`, `resumed`, `terminated`,
+`restarted`, `retried`). `limit` is
 1–500 (default 100); `cursor` from the answer fetches the next page until it is `null`. The newest
 2000 entries per instance are kept.
 
@@ -259,9 +261,18 @@ fire: `GET /api/v1/tenants/{tenant}/applications/{id}/environments/{environment}
 
 ### Retries, sleeps and events
 
-- A step that throws is retried up to its limit (the step's own, else `workflow.retries`) after a
-  delay (default 10 s) that grows `constant`, `linear` or `exponential` (default), at most
-  1 hour. After the limit the step throws in the workflow, which may catch it.
+- A step that throws is retried up to its limit (the step's own, else `workflow.retries`; never
+  more than 100) after a delay (default 10 s, at least 1 s — a delay of 0 is 1 s) that grows
+  `constant`, `linear` or `exponential` (default), at most 1 hour. A retry never runs at once.
+  After the limit the step throws in the workflow, which may catch it.
+- opngw counts the attempts, not the component: a component that answers `retry` again for a step
+  whose retries are used up (instead of throwing its error) ends the instance `errored` with
+  `retries_exhausted: step "<name>" …`. `POST …/instances/{instance}/retry` runs the step again
+  with fresh attempts.
+- An instance is called at most 10,000 times (`calls` on the instance); then it ends `errored`
+  with `invocation_limit: …` — a guard against a workflow that never gets anywhere, far above what
+  1024 steps need. Retry and restart start the count again. An answer `continue` that finished no
+  step waits a second before the next call.
 - A call that fails (timeout, no answer, a status other than 200, an answer that does not parse)
   is retried the same way; after `workflow.retries` the instance is `errored`.
 - A sleep (at most 365 days) or a wait for an event (default timeout 24 hours) costs nothing: the

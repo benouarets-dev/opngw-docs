@@ -21,6 +21,8 @@ These limits are built into opngw. Some can be changed by the operator; the page
 | Isolate memory | 16Mi–512Mi, default 128Mi |
 | Release step | default 10 minutes, at most 1 hour |
 | Workflow retries | at most 10 |
+| Retries of one workflow step | at most 100; at least 1 s between attempts |
+| Calls of one workflow instance | at most 10,000 |
 | Workflow run time | at most 24 hours |
 | OpenAPI document of a component | 2 MiB |
 | Generated secret length | 16–128, default 32 |
