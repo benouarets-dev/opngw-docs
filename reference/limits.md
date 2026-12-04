@@ -1,0 +1,83 @@
+---
+title: Limits
+description: Size, count and time limits of applications, routes, data services and the registry.
+updated: 2026-12-04
+audience: [developers, operators]
+tags: [reference, limits, quotas]
+---
+
+These limits are built into opngw. Some can be changed by the operator; the page says so.
+
+## Application manifest
+
+| What | Limit |
+| --- | --- |
+| Manifest size | 256 KiB |
+| Components per application | 32 |
+| Resources per application | 16 |
+| Replicas per component | 1–100 (isolates: 1) |
+| Container resources without `resources` | 1 GiB memory, one CPU core |
+| CPU per container | 10m–64 cores |
+| Isolate memory | 16Mi–512Mi, default 128Mi |
+| Release step | default 10 minutes, at most 1 hour |
+| Workflow retries | at most 10 |
+| Workflow run time | at most 24 hours |
+| OpenAPI document of a component | 2 MiB |
+| Generated secret length | 16–128, default 32 |
+| Resource name | 32 characters |
+| Scale to zero `idle` | 1 minute – 24 hours, default 15 minutes |
+
+## Deployments
+
+| What | Limit |
+| --- | --- |
+| Runners per application environment | 1 |
+| Time for a new version to become ready | 15 minutes |
+| Overlap of old containers after a new one is ready | 30 seconds |
+| Cold start before `503` | 30 seconds |
+| Container log lines per request (`opngw logs --tail`) | 1000 |
+
+## Routes
+
+| What | Limit |
+| --- | --- |
+| Route timeout | 1–300 seconds, retries included |
+| Retries | 1–5, requests without a body only |
+| Request body (`max_body`) | 1 KiB – 1 GiB, never above the gateway's own limit |
+| Rate limits per route | 5, window at most 86 400 seconds |
+| Quotas per route | 3, per day or month |
+| Identity header lifetime | 60 seconds |
+
+## Data services
+
+| What | Limit |
+| --- | --- |
+| SQLite request | 30 seconds |
+| SQLite response | 100 000 rows, 32 MiB |
+| SQLite database size | per database (`max_bytes`); 1 GiB for databases of the manifest at the start |
+| Object size per part | 5 GiB (multipart for larger objects) |
+| Body through the S3 platform route | 5.5 GiB, five minutes to the response |
+| Unfinished multipart uploads | removed after a week |
+| Bucket names | 3–63 characters, unique in the installation |
+| Storage per tenant | operator setting (`[hosting] storage_quota_bytes`); none by default |
+| Pooled PostgreSQL connections | 10 per environment, binding and role on each host; clients wait up to 10 seconds |
+| Backups and point-in-time restore | seven days |
+
+## Registry and CLI
+
+| What | Limit |
+| --- | --- |
+| Registry request | 10 GiB, five minutes to the response |
+| Logins (CLI, docker) per person | 50; the least recently used is replaced |
+| Login lifetime | 90 days after its last use |
+| Registry access token | 60–3600 seconds (operator setting, default 300) |
+
+## Identity
+
+| What | Limit |
+| --- | --- |
+| Access token of a user directory | 10 minutes |
+| Refresh token reuse window (applications with a secret) | 30 seconds |
+| Authorization request lifetime | 30 minutes |
+| Recent sign-in for changing sign-in methods | 15 minutes |
+| Management token lifetime | 1–365 days |

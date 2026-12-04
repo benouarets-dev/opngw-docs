@@ -1,0 +1,89 @@
+---
+title: Organizations and tenants
+description: How opngw separates customers and environments into organizations and tenants, and what each level owns.
+updated: 2026-12-04
+audience: administrators
+tags: [tenants, organizations, tenancy, data-regions]
+---
+
+opngw organizes access in two levels. An **organization** is the company or team that uses the
+installation; a **tenant** is an isolated space inside it, for example one per product or per
+environment (`acme/production`, `acme/staging`). Everything that serves traffic belongs to exactly
+one tenant.
+
+## What an organization owns
+
+An organization owns:
+
+- its tenants;
+- its members and their organization roles (see [Members and roles](members-and-roles.md));
+- verified e-mail domains, which decide where unknown addresses of the domain sign in;
+- single sign-on identity providers for the console ([SAML](saml.md) or OpenID Connect);
+- its image registry (see [Image registry](../developers/registry.md));
+- the billing scope.
+
+Organization owners and admins act as tenant admins on every tenant of their organization.
+
+## What a tenant isolates
+
+A tenant isolates:
+
+- applications and their deployments;
+- databases, buckets and other data services;
+- firewall rules, lists and the managed WAF (see [Firewall and WAF](firewall-waf.md));
+- API keys and management tokens;
+- certificates and the tenant's DNS providers (see [Certificates](certificates.md));
+- user directories for the people of your applications (see [User directories](user-directories.md));
+- traffic logs, security events and their retention periods (see
+  [Audit log and data retention](audit-and-retention.md)).
+
+A management token always belongs to one tenant and never reaches beyond its owner's rights.
+
+```mermaid title="Organizations, tenants and members" alt="An organization owns its tenants, verified domains, single sign-on and image registry. A person is a member of the organization with one organization role (owner, admin, compliance or member) and can additionally hold a tenant role (admin, editor, operator, viewer or auditor) in individual tenants. Each tenant isolates its applications, data services, keys and logs."
+flowchart TB
+  person([Person]) -->|organization role<br/>owner, admin, compliance, member| org[Organization<br/>domains, SSO, registry]
+  org --> t1[Tenant production]
+  org --> t2[Tenant staging]
+  person -.->|tenant role<br/>admin, editor, operator, viewer, auditor| t2
+  t1 --> r1[Applications, data services,<br/>keys, logs]
+  t2 --> r2[Applications, data services,<br/>keys, logs]
+```
+
+## Create organizations and tenants
+
+Organizations are created by the platform's administrators. Organization owners and admins then
+manage everything inside them.
+
+> [!NOTE]
+> **Self-hosting:** on your own installation, platform administrators create organizations in the
+> platform console; the first platform administrator is set up during installation. See
+> [Installation](../self-hosting/installation.md).
+
+Organization owners and admins create tenants in the tenant console under **Settings → Tenants**.
+The same page exports and imports tenants (see [Moving a tenant](tenant-export.md)).
+
+## Data regions
+
+opngw can run gateways in several regions. Organization owners and admins can pin a
+tenant to a data region that has at least one approved gateway (**Settings → Tenants**, or
+`PUT /api/v1/organizations/{org}/tenants/{tenant}/region`; `GET /api/v1/regions` lists the
+candidates).
+
+- The region is set **once**. Moving data between regions is not supported.
+- Every route of a pinned tenant needs a `host`, because edges decide by host. This is checked
+  when you pin the tenant and on every deployment.
+- Traffic of a pinned tenant is served only by gateways of its region. A gateway in another region
+  answers `421` with `wrong_region`; if no gateway of the region is healthy, the tenant gets `503`
+  instead of being served elsewhere.
+- Traffic records and security events of a pinned tenant stay on the gateways of its region. Log
+  queries ask those gateways; the header `x-opngw-partial: <n>` on an answer means that `n`
+  gateways did not answer.
+- The audit log, usage counters and live metrics stay central.
+
+Background: [ADR-0042](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0042-data-regions.md).
+
+## Related pages
+
+- [Concepts](../get-started/concepts.md)
+- [Members and roles](members-and-roles.md)
+- [Moving a tenant](tenant-export.md)

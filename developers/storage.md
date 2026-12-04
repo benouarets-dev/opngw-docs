@@ -1,0 +1,119 @@
+---
+title: Object storage
+description: S3-compatible buckets and access keys for your applications and tools.
+updated: 2026-12-04
+audience: developers
+tags: [storage, s3, buckets, access-keys]
+---
+
+opngw stores files in buckets that any S3 client can use
+([ADR-0060](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0060-object-storage-engine.md),
+[ADR-0061](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0061-storage-nodes-buckets-and-access-keys.md)).
+A storage node keeps the data; the control plane owns buckets and access keys and hands them to
+the node.
+
+Hosted applications declare buckets in `opngw.yaml` and receive bucket, endpoint and key; see
+[Bindings](bindings.md#buckets). This page covers buckets and keys created by hand and using them
+from S3 clients. Running storage nodes is described in [Data nodes](../self-hosting/data-nodes.md).
+
+> [!NOTE]
+> Not yet available: virtual-hosted addressing (`<bucket>.s3.<domain>`), bucket versioning,
+> lifecycle rules, public buckets and custom domains.
+
+## Where the S3 API is reachable
+
+- **Inside an application environment** through the binding: `http://<resource>` (for example
+  `http://files`).
+- **From outside** only where the S3 API is published for tools outside opngw.
+
+> [!NOTE]
+> **Self-hosting:** the single-host installation publishes the S3 API on `https://s3.<domain>`
+> with `install.sh --public-storage`; see [Data nodes](../self-hosting/data-nodes.md).
+
+## Buckets and access keys
+
+Create them in the tenant console under **Hosting → Storage** or through the API (paths below
+`/api/v1`, `config:write` for changes):
+
+```sh
+curl -X POST "$OPNGW_URL/api/v1/tenants/$TENANT/storage/buckets" \
+  -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"name": "media"}'
+
+curl -X POST "$OPNGW_URL/api/v1/tenants/$TENANT/storage/keys" \
+  -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"name": "uploads", "write": true, "buckets": ["media"]}'
+```
+
+- Bucket names are unique in the installation: 3–63 lowercase letters, digits and single
+  hyphens, beginning and ending with a letter or digit.
+- The key response contains `id` and `secret`; the secret is not shown again.
+- Without `buckets` the key reaches every bucket of the tenant, including later ones. Without
+  `write` it can only read and list.
+- `DELETE …/storage/buckets/{name}` removes a bucket **with all its objects**;
+  `DELETE …/storage/keys/{id}` revokes a key. Changes reach the storage nodes within seconds.
+
+## Use it
+
+Any S3 client with path-style addressing and any region (`auto` is fine):
+
+```sh tab="AWS CLI"
+export AWS_ACCESS_KEY_ID=OGW… AWS_SECRET_ACCESS_KEY=… AWS_REGION=auto
+aws --endpoint-url https://s3.example.com s3 cp photo.jpg s3://media/photos/photo.jpg
+aws --endpoint-url https://s3.example.com s3 ls s3://media/photos/
+```
+
+```python tab="Python (boto3)"
+import boto3, botocore
+
+s3 = boto3.client("s3", endpoint_url="https://s3.example.com", region_name="auto",
+                  config=botocore.config.Config(s3={"addressing_style": "path"}))
+```
+
+```ts tab="@opngw/sdk"
+import { env } from "@opngw/sdk"
+
+await env.files.put(`receipts/${id}.pdf`, body)   // inside an application environment
+```
+
+Supported: objects (single and multipart uploads up to 5 GiB per part, ranges, conditional
+requests, copies), listings, batch deletes and presigned URLs. The platform route allows bodies up
+to 5.5 GiB and five minutes to the response; SDKs switch to multipart uploads for large files on
+their own. Details and limits are in ADR-0060.
+
+## Browse a bucket
+
+The console shows a bucket's objects by folder (**Storage → bucket**): upload files (larger than
+8 MB in parts), download them, look at an object's metadata, delete it, and see how many objects
+and bytes the bucket holds. The control plane does the S3 calls with a key of the tenant that is
+never shown
+([ADR-0105](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0105-bucket-browser.md));
+it needs `[hosting] backup_endpoint`, which `install.sh` sets.
+
+<!-- TODO(screenshot): storage-buckets, the bucket browser. Pending a storage and databases block on ui.opngw.com; then capture it with `pnpm screenshots storage-buckets` in opngw-developers. -->
+
+The same through the API (paths below `/api/v1/tenants/$TENANT/storage/buckets/media`):
+
+```sh
+curl "$OPNGW/api/v1/tenants/$TENANT/storage/buckets/media/objects?prefix=photos/" \
+  -H "authorization: Bearer $TOKEN"
+curl -X PUT "$OPNGW/api/v1/tenants/$TENANT/storage/buckets/media/object?key=notes.txt" \
+  -H "authorization: Bearer $TOKEN" --data-binary @notes.txt
+curl "$OPNGW/api/v1/tenants/$TENANT/storage/buckets/media/object/content?key=notes.txt" \
+  -H "authorization: Bearer $TOKEN" -o notes.txt
+```
+
+- `objects` lists one folder (`next_token` → `token` for the next page), `usage` counts objects
+  and bytes, `GET object?key=` returns the metadata, `DELETE object?key=` removes it.
+- `PUT object` takes up to 32 MiB; larger files use `POST uploads`, `PUT uploads/{id}/parts/{n}`
+  and `POST uploads/{id}/complete`.
+- `opngw storage ls|cp|rm` does the same from the command line ([CLI](cli.md)).
+- `POST object/link` with `{"key": …, "expires_seconds": 300}` returns a presigned link (at most
+  one hour) when the installation has a public S3 endpoint (`[hosting] storage_endpoint`).
+
+## Quotas
+
+An operator can limit what each tenant keeps in its buckets (objects and the parts of unfinished
+multipart uploads together). A write that would pass the limit is refused with
+`403 QuotaExceeded`; replacing an object counts only the difference, and deleting objects makes
+room again. Multipart uploads that nobody completes are removed after a week.

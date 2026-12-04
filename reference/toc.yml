@@ -1,0 +1,48 @@
+items:
+  - name: Overview
+    href: index.md
+  - name: Manifest schema
+    href: manifest.md
+  - name: Tenant configuration
+    href: tenant-configuration.md
+  - name: CLI commands
+    href: cli.md
+  - name: Management API
+    items:
+      - name: Overview
+        href: api/index.md
+      - name: Account
+        href: api/account.md
+      - name: Organizations
+        href: api/organizations.md
+      - name: Configuration
+        href: api/configuration.md
+      - name: PKI
+        href: api/pki.md
+      - name: Firewall
+        href: api/firewall.md
+      - name: Applications
+        href: api/applications.md
+      - name: Storage
+        href: api/storage.md
+      - name: Databases
+        href: api/databases.md
+      - name: Registry
+        href: api/registry.md
+      - name: Logs
+        href: api/logs.md
+      - name: ACME
+        href: api/acme.md
+      - name: APIs
+        href: api/apis.md
+      - name: Platform
+        href: api/platform.md
+      - name: SSO
+        href: api/sso.md
+      - name: User directories
+        href: api/user-directories.md
+
+  - name: Error codes
+    href: errors.md
+  - name: Limits
+    href: limits.md

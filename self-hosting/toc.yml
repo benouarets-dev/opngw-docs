@@ -1,0 +1,39 @@
+items:
+  - name: Overview
+    href: index.md
+  - name: Architecture
+    href: architecture.md
+  - name: Install and update
+    items:
+      - name: Installation
+        href: installation.md
+      - name: Configuration
+        href: configuration.md
+      - name: Updates
+        href: updates.md
+      - name: Releases
+        href: releases.md
+  - name: Cluster
+    items:
+      - name: Nodes
+        href: nodes.md
+      - name: Runners
+        href: runners.md
+      - name: Data nodes
+        href: data-nodes.md
+      - name: Infrastructure providers
+        href: providers.md
+  - name: Security
+    items:
+      - name: Security hardening
+        href: security.md
+      - name: PKI
+        href: pki.md
+  - name: Day-to-day operations
+    items:
+      - name: Monitoring
+        href: monitoring.md
+      - name: Backups
+        href: backups.md
+      - name: Incidents
+        href: incidents.md

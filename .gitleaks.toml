@@ -1,0 +1,3 @@
+# Documentation uses placeholders such as opngw_pat_… and example keys; real secrets never belong here.
+[extend]
+useDefault = true

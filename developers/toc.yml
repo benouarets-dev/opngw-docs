@@ -1,0 +1,49 @@
+items:
+  - name: Overview
+    href: index.md
+  - name: Applications
+    items:
+      - name: The application manifest
+        href: applications/manifest.md
+      - name: Components
+        href: applications/components.md
+      - name: Environments
+        href: applications/environments.md
+      - name: Secrets and settings
+        href: applications/secrets-and-settings.md
+      - name: Deployments
+        href: applications/deployments.md
+      - name: GitHub
+        href: github.md
+      - name: Previews
+        href: previews.md
+      - name: Local development
+        href: local-development.md
+  - name: Data
+    items:
+      - name: Bindings
+        href: bindings.md
+      - name: Databases
+        href: databases.md
+      - name: Object storage
+        href: storage.md
+      - name: SDK and Strata
+        href: sdk.md
+  - name: APIs and identity
+    items:
+      - name: Publish an API
+        href: apis/publish.md
+      - name: API versions
+        href: apis/versions.md
+      - name: Identity header
+        href: identity-header.md
+      - name: Sign people in
+        href: sign-in.md
+  - name: Tools
+    items:
+      - name: The opngw CLI
+        href: cli.md
+      - name: Image registry
+        href: registry.md
+      - name: Declarative configuration
+        href: declarative-configuration.md

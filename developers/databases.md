@@ -1,0 +1,172 @@
+---
+title: Databases
+description: SQLite databases with an HTTP query API, managed PostgreSQL, the database editor, backups and point-in-time restore.
+updated: 2026-12-04
+audience: developers
+tags: [databases, sqlite, postgres, backups, restore]
+---
+
+opngw runs two kinds of databases for your applications:
+
+- **SQLite databases** on database nodes, queried over HTTP/JSON, with continuous backups
+  ([ADR-0064](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0064-sqlite-databases.md),
+  [ADR-0065](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0065-database-nodes-and-tokens.md)).
+- **Managed PostgreSQL** (16, 17 or 18) per application environment or as a standalone database,
+  with backups, point-in-time restore, export and import.
+
+Hosted applications usually declare them in `opngw.yaml`; see [Bindings](bindings.md). This page
+covers creating them by hand, querying, the editor and backups. Running database nodes is
+described in [Data nodes](../self-hosting/data-nodes.md).
+
+> [!NOTE]
+> Not yet available: read replicas of SQLite databases.
+
+## SQLite first, PostgreSQL when you need it
+
+A new application starts with a SQLite database `db`: the starter manifests of the console, the
+API and the framework detection declare it, as Cloudflare Workers start with D1
+([ADR-0083](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0083-bindings-and-internal-data-services.md#sqlite-is-the-default-database-addendum-2026-12-04)).
+
+```yaml
+resources:
+  db:
+    kind: sqlite      # env.db in the SDK, ${db-url} and the secret db-token otherwise
+```
+
+- A SQLite database is a file on a database node, not a process: it costs nothing while idle,
+  has continuous backups, point-in-time restore and the editor, and works from isolates.
+- [Strata](sdk.md) keeps queries portable between SQLite and PostgreSQL, so switching later does
+  not mean rewriting them.
+
+Choose PostgreSQL (`kind: postgres`, a dedicated instance per environment, or
+`database: <name>` for a standalone one) when the application needs:
+
+- many concurrent writers (SQLite runs one write transaction per database at a time, and every
+  request is one transaction);
+- interactive transactions across several round trips;
+- row-level security to separate its own tenants in the database;
+- PostgreSQL features: `jsonb` operators, extensions, `LISTEN`/`NOTIFY`, logical replication;
+- more data than a database node allows a SQLite database;
+- an existing PostgreSQL schema and drivers (pgx, node-postgres).
+
+Create an application with PostgreSQL or without a database through the API with
+`"starter": {"name", "kind", "database": "postgres" | "none"}`.
+
+## SQLite
+
+### Databases and tokens
+
+Create databases and tokens in the tenant console under **Hosting → Databases**, or through the
+API:
+
+```sh
+curl -X POST "$OPNGW_URL/api/v1/tenants/$TENANT/databases" \
+  -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"name": "shop", "max_bytes": 1073741824}'
+
+curl -X POST "$OPNGW_URL/api/v1/tenants/$TENANT/databases/$DATABASE/tokens" \
+  -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"name": "web"}'
+```
+
+The token response contains `token_secret`, shown only once. `DELETE …/databases/{id}` removes
+the database **with its file**; `DELETE …/tokens/{token}` revokes a token within seconds.
+
+### Query a SQLite database
+
+Inside an application environment the database is reached through its binding (`${db-url}`,
+`http://<resource>/v1/databases/<id>/query`). Where the query API is published for tools outside
+opngw, it is reached on its own host:
+
+```sh
+curl -X POST "https://db.example.com/v1/databases/$DATABASE/query" \
+  -H "authorization: Bearer $DB_TOKEN" -H 'content-type: application/json' \
+  -d '{"batch": [
+        {"sql": "CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, title TEXT)"},
+        {"sql": "INSERT INTO notes (title) VALUES (?1)", "params": ["hello"]}
+      ]}'
+```
+
+> [!NOTE]
+> **Self-hosting:** the single-host installation publishes the query API on `https://db.<domain>`
+> with `install.sh --public-database`; see [Data nodes](../self-hosting/data-nodes.md).
+
+- One statement (`{"sql", "params"}`) or a `batch`; every request is one transaction.
+- Parameters: `null`, booleans, numbers, strings, `{"blob": "<base64>"}`.
+- Results per statement: `columns`, `rows`, `meta` (`changes`, `last_row_id`, `duration_ms`).
+- Not allowed: `ATTACH`, `BEGIN`/`COMMIT`/savepoints, most pragmas, `load_extension`, virtual
+  tables, `VACUUM`.
+- Limits: 30 s per request, 100 000 rows and 32 MiB per response, and the database's size limit
+  (`507 full`).
+
+With the [SDK](sdk.md) the same database is `env.<name>` with a D1-like API
+(`prepare(…).bind(…).all()`).
+
+## PostgreSQL
+
+An application environment gets its own instance with `kind: postgres`; a **standalone**
+database is created in the console under **Databases** and bound by name
+(`database: <name>`). Both are described in [Bindings](bindings.md#postgresql). Standalone
+databases are reached only through bindings and the database editor; nothing listens publicly.
+
+## Database editor
+
+Browse and query databases in the console or through the API. Every query is audited, and queries
+are read-only unless `"write": true`, which needs `config:deploy`.
+
+| Endpoint (below `/api/v1/tenants/{tenant}`) | Purpose |
+| --- | --- |
+| `GET …/databases/{id}/editor/schemas` | Schemas (`main` for SQLite) |
+| `GET …/databases/{id}/editor/tables` | Tables |
+| `GET …/databases/{id}/editor/tables/{schema}/{table}` | Columns and indexes of a table |
+| `GET …/databases/{id}/editor/tables/{schema}/{table}/rows?page=&per_page=` | Rows, paged |
+| `POST …/databases/{id}/editor/query` | `{"sql", "write"}`; one statement |
+| `…/postgres/{instance}/editor/…` | The same for PostgreSQL (tables of `?schema=`, default `public`) |
+
+- SQLite: `403 read_only` for a write without `write`, `400 sql_error` for SQL errors.
+- PostgreSQL takes `{"sql", "write", "role": "app" | "owner"}`. The statement runs in
+  `BEGIN READ ONLY` and is rolled back unless `write`; errors carry `sqlstate` and `position`;
+  `409 not_running` while the instance is down.
+
+## Backups and point-in-time restore
+
+Backups are continuous and kept for seven days.
+
+- **SQLite:** every commit is shipped to the object storage
+  ([ADR-0067](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0067-continuous-database-backups.md)):
+  a snapshot when a database opens and whenever its WAL passes 64 MiB, then the WAL of each
+  commit. At least the two newest generations are kept.
+- **PostgreSQL:** the runner keeps every finished WAL segment (at least every five minutes when
+  something was written) and a base backup a day
+  ([ADR-0069](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0069-postgresql-backups.md)).
+
+Restore to a point in time on the database's page in the console, or through the API with
+`{"at": "<RFC 3339 time>"}`:
+
+```sh
+# SQLite
+curl -X POST "$OPNGW_URL/api/v1/tenants/$TENANT/databases/$DATABASE/restore" \
+  -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"at": "2026-12-01T10:15:00Z"}'
+
+# PostgreSQL instance of an application environment
+# (a standalone database: POST …/postgres/{instance}/restore)
+curl -X POST "$OPNGW_URL/api/v1/tenants/$TENANT/applications/$APP/postgres/production/db/restore" \
+  -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"at": "2026-12-01T10:15:00Z"}'
+```
+
+> [!WARNING]
+> Every change after the chosen time is lost. For SQLite, the later changes remain in older
+> backups for a while, so a restore can be undone; queries fail for a moment while it runs. For
+> PostgreSQL the environment is rolled out again, the database stops, its data is rebuilt from the
+> backups as of that time, and it continues from there
+> ([ADR-0070](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0070-postgresql-point-in-time-restore.md)).
+
+## Export and import PostgreSQL
+
+A PostgreSQL database can be exported (`pg_dump -Fc`) and replaced by an import of a dump on the
+console's **Databases** page or through `/api/v1/tenants/{tenant}/postgres/{instance}/exports`
+and `…/imports`
+([ADR-0080](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0080-postgresql-export-and-import.md)).
+External databases (`provider: external`) have no backups by opngw.

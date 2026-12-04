@@ -1,0 +1,9 @@
+items:
+  - name: What is opngw?
+    href: index.md
+  - name: Quick start
+    href: quickstart.md
+  - name: Concepts
+    href: concepts.md
+  - name: How opngw works
+    href: architecture.md

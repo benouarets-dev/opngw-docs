@@ -1,0 +1,203 @@
+---
+title: Data nodes
+description: Run storage nodes, database nodes and the organizations' image registry, with install.sh or on other hosts, and configure quotas and backups.
+updated: 2026-12-04
+audience: operators
+tags: [storage, databases, registry, nodes, backups, quotas]
+---
+
+Data services keep tenant data on dedicated nodes: **storage nodes** serve S3-compatible object
+storage, **database nodes** serve SQLite databases, and the control plane serves each
+organization's **image registry** in front of an internal registry. The control plane owns buckets,
+databases, keys and tokens and hands them to the nodes.
+
+How developers use these services is described in [Object storage](../developers/storage.md),
+[Databases](../developers/databases.md), [Image registry](../developers/registry.md) and
+[Bindings](../developers/bindings.md).
+
+## With `install.sh`
+
+The single-host installation runs a storage node (`storage` service), a database node (`database`
+service) and the registry; the nodes join by themselves.
+
+- **Bindings.** Applications reach buckets and databases only inside the installation, through their
+  bindings: the `bindings` service is attached to every application network and reaches the
+  gateways' bindings listener (`gateway:7443`, mutual TLS)
+  ([ADR-0083](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0083-bindings-and-internal-data-services.md)).
+  Inside the `opngw` network the storage node is `http://storage:9000`.
+- **Public endpoints.** `--public-storage` also serves the S3 API on `https://s3.<domain>`
+  (`--storage-domain` changes it), and `--public-database` the SQLite query API on
+  `https://db.<domain>` (`--database-domain`), for tools outside the installation. The names need
+  DNS records pointing at the server; certificates come from opngw's ACME client. `--update` drops
+  them unless you give the flags again.
+- **Registry.** The control plane serves the registry on `registry.<domain>` (`--registry-domain`
+  changes it; the name needs a DNS record) and forwards every request to the internal registry that
+  builds and runners use; nothing else is exposed.
+
+```mermaid title="Names on the internal network" alt="Inside the Docker network opngw, services find each other by container name: the bindings proxy reaches gateway:7443, the gateway passes bindings to storage:9000 and database:9100, and the runner pulls from registry:5000. Inside an environment network, components reach their bindings by the binding's name, such as files or db, which the bindings proxy answers."
+flowchart TB
+  subgraph envnet[Environment network]
+    comp[Component] -->|files, db| proxy[opngw-bindings]
+  end
+  subgraph opngw[Docker network opngw]
+    gw[gateway:7443]
+    st[(storage:9000)]
+    db[(database:9100)]
+    reg[(registry:5000)]
+    run[runner]
+  end
+  proxy -->|name.binding.opngw| gw
+  gw --> st
+  gw --> db
+  run --> reg
+```
+
+The platform routes allow large requests:
+
+| Route | Body limit | Time to the response |
+| --- | --- | --- |
+| Object storage | 5.5 GiB (a 5 GiB part plus the framing of signed chunks) | 5 minutes |
+| SQLite query API | gateway default | 60 seconds |
+| Image registry | 10 GiB (a single layer must be uploaded within the time) | 5 minutes |
+
+## A storage node on another host
+
+> [!WARNING]
+> Until replication arrives, run **one** storage node per installation. Every storage node receives
+> all buckets, but each keeps its own data, so two nodes behind one endpoint would split it.
+
+1. In the platform console open **Nodes → Setup keys** and create a key with the role **Storage**.
+2. On the host, start the node with the key; it enrolls on the first start:
+
+   ```sh
+   OPNGW_SETUP_KEY_FILE=/run/secrets/opngw-setup-key \
+   opngw-agent storage \
+     --endpoint https://control.example.com:8444 \
+     --ca /etc/opngw/sync-ca.pem \
+     --state-dir /var/lib/opngw-storage \
+     --data-dir /var/lib/opngw-storage/data \
+     --listen 10.0.0.7:9000
+   ```
+
+The node token and certificate land in the state directory (mode `0600`); objects are encrypted in
+the data directory. Bucket data keys and access key secrets are kept in memory only: after a restart
+the node answers requests once the control plane has sent them again.
+
+`--listen` should be a private address. The S3 API speaks plain HTTP and is meant to be reached
+through the gateway or from the private network. Background:
+[ADR-0061](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0061-storage-nodes-buckets-and-access-keys.md).
+
+### Storage quotas
+
+`[hosting] storage_quota_bytes` limits what each tenant keeps in its buckets: objects and the parts
+of unfinished multipart uploads together.
+
+```toml title="control.toml"
+[hosting]
+storage_quota_bytes = 107374182400   # 100 GiB per tenant; no limit without it
+```
+
+A write that would pass the limit is refused with `403 QuotaExceeded`. Replacing an object counts
+only the difference, and deleting objects makes room again. Multipart uploads that nobody completes
+are removed after a week.
+
+## A database node on another host
+
+1. In the platform console open **Nodes → Setup keys** and create a key with the role **Database**.
+2. On the host, start the node with the key; it enrolls on the first start:
+
+   ```sh
+   OPNGW_SETUP_KEY_FILE=/run/secrets/opngw-setup-key \
+   opngw-agent database \
+     --endpoint https://control.example.com:8444 \
+     --ca /etc/opngw/sync-ca.pem \
+     --listen 10.0.0.8:9100
+   ```
+
+State and database files live in `/var/lib/opngw-database` (`--state-dir`, `--data-dir`); the default
+listen address is `127.0.0.1:9100`. Run one database node per installation for now. Background:
+[ADR-0065](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0065-database-nodes-and-tokens.md).
+
+### Database backups
+
+Every commit is shipped to object storage (bucket `opngw-backups`): a snapshot when a database opens
+and whenever its WAL passes 64 MiB, then the WAL of each commit
+([ADR-0067](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0067-continuous-database-backups.md)).
+A database node that misses a database file (new disk, new node) restores it before serving it.
+Backups are kept for seven days (at least the two newest generations). PostgreSQL databases of
+hosted applications are backed up to the same object storage.
+
+`install.sh` points the backups at the local storage node. To keep backups off the host, set another
+S3 address:
+
+```toml title="control.toml"
+[hosting]
+backup_endpoint = "https://s3.backup.example.com"   # no database backups without it
+```
+
+Tenants restore their databases to a point in time themselves (see
+[Databases](../developers/databases.md)). The same object storage lets
+[tenant exports](../administrators/tenant-export.md) include data.
+
+## The image registry
+
+Each organization pushes and pulls images under `<registry host>/<organization>/<path>`
+([ADR-0077](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0077-organization-registry.md)).
+The control plane checks the person's or token's rights and forwards to the internal registry.
+`install.sh` writes this section:
+
+```toml title="control.toml"
+[registry]
+address = "0.0.0.0:5080"                    # own listener (the registry needs /v2/ at the root)
+# tls = { cert = "…", key = "…" }          # without it plain HTTP behind the gateway
+public_host = "registry.example.com"        # host[:port] the docker CLI uses
+upstream = "https://registry:5000"          # the internal registry
+upstream_ca = "/etc/opngw/registry-ca.crt"  # CA of its certificate
+upstream_username = "opngw"                 # its htpasswd login (default opngw)
+upstream_password_env = "OPNGW_REGISTRY_PASSWORD"   # or upstream_password_file
+token_seconds = 300                         # lifetime of access tokens (60–3600)
+
+[[platform_route]]                          # large layers, long uploads
+host = "registry.example.com"
+upstream = ["control:5080"]
+max_body_bytes = 10737418240
+timeout_ms = 300000
+```
+
+Endpoints on the registry host: `GET /token` (basic auth), `POST /token` (OAuth 2.0 grants
+`password`, `refresh_token` and `urn:ietf:params:oauth:grant-type:device_code`), `POST /device`
+(RFC 8628; approved at `<console>/device`), `POST /revoke` (RFC 7009) and `/v2/`.
+
+Deleting a manifest removes every tag pointing to it. The storage is freed by the registry's garbage
+collection, which opngw does not schedule yet.
+
+## Platform routes for public endpoints
+
+Without `install.sh`, publish the data services with platform routes yourself:
+
+```toml title="control.toml"
+[[platform_route]]               # object storage; may exceed the gateways' body limit
+host = "s3.example.com"
+upstream = ["storage:9000"]
+max_body_bytes = 5905580032
+timeout_ms = 300000
+
+[[platform_route]]               # SQLite query API
+host = "db.example.com"
+upstream = ["database:9100"]
+timeout_ms = 60000
+
+[hosting.bindings]               # data services only inside the installation
+address = "gateway:7443"
+storage = "storage:9000"
+database = "database:9100"
+```
+
+With `[hosting.bindings]` set, applications reach buckets, SQLite databases and standalone
+PostgreSQL through bindings; without it, buckets and SQLite keep the public endpoints.
+
+## Related pages
+
+- [Runners](runners.md)
+- [Backups](backups.md)
+- [Configuration](configuration.md#hosted-applications)

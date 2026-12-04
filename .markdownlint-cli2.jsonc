@@ -1,0 +1,12 @@
+{
+  "config": {
+    "default": true,
+    "MD013": false,            // line length: prose wraps freely, tables and URLs are long
+    "MD024": { "siblings_only": true },
+    "MD025": false,            // the title comes from front matter
+    "MD033": false,            // inline HTML is allowed (comments in generated pages)
+    "MD041": false,            // pages start with prose; the H1 is rendered from `title`
+    "MD060": false             // table column alignment of generated tables
+  },
+  "ignores": ["node_modules/**", "README.md"]
+}

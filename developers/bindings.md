@@ -1,0 +1,216 @@
+---
+title: Bindings
+description: Declare buckets, SQLite and PostgreSQL databases, sign-in and external services as resources that components reach by name.
+updated: 2026-12-04
+audience: developers
+tags: [bindings, resources, databases, storage, postgres, sqlite, oidc]
+---
+
+The `resources` section of `opngw.yaml` declares what opngw provides to each environment of an
+application: buckets, SQLite databases, PostgreSQL, sign-in through a user directory, or services
+that live elsewhere. opngw creates them on the first deployment of an environment and hands the
+connection details to the components as variables and secrets.
+
+Buckets, SQLite and standalone PostgreSQL databases are **bindings**
+([ADR-0083](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0083-bindings-and-internal-data-services.md)):
+they are reachable only inside the installation, under the resource's name in the environment's
+private network. A container that wasn't given a binding has no route to the data service, and
+nothing data-related listens on the internet.
+
+```yaml title="opngw.yaml"
+resources:
+  files: { kind: bucket }               # object storage
+  cache: { kind: sqlite }               # SQLite database
+  db: { kind: postgres, version: "18" } # PostgreSQL instance of the environment
+  auth: { kind: oidc, directory: Shop } # sign-in through a user directory
+```
+
+Rules for names:
+
+- One resource per name, lower-case, at most 32 characters.
+- Binding names share the component namespace: no component may have a resource's name.
+- Names starting with `opngw` are reserved.
+
+## Buckets
+
+A bucket of opngw's [object storage](storage.md) with an access key that reaches only that bucket
+([ADR-0063](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0063-buckets-in-the-application-manifest.md)):
+
+```yaml title="opngw.yaml"
+resources:
+  files: { kind: bucket }
+components:
+  api:
+    env:
+      S3_BUCKET: "${files-bucket}"             # shop-production-files
+      S3_ENDPOINT: "${files-endpoint}"         # http://files, the binding
+      AWS_REGION: "${files-region}"            # auto
+      AWS_ACCESS_KEY_ID: "${files-access-key-id}"
+    secrets:
+      AWS_SECRET_ACCESS_KEY: files-secret-access-key
+```
+
+- The first deployment of an environment creates the bucket (`<application>-<environment>-<name>`,
+  with a random suffix if the name is taken) and the key; later deployments reuse both.
+- A revoked key is replaced at the next deployment; a deleted bucket is created again (empty).
+- Removing the application keeps buckets and keys as resources of the tenant (**Hosting →
+  Storage**), so no data disappears with it.
+- S3 clients need path-style addressing. Writes beyond the tenant's quota fail with
+  `403 QuotaExceeded`.
+
+## SQLite
+
+A SQLite database of opngw ([Databases](databases.md);
+[ADR-0066](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0066-sqlite-in-the-installation-and-manifest.md))
+with a token for its query API:
+
+```yaml title="opngw.yaml"
+resources:
+  db: { kind: sqlite }
+components:
+  api:
+    env:
+      DATABASE_URL: "${db-url}"     # http://db/v1/databases/<id>/query
+    secrets:
+      DATABASE_TOKEN: db-token      # Authorization: Bearer <token>
+```
+
+`${db-database-id}` is the id alone. Creation, reuse and removal work as for buckets; the database
+is named `<application>-<environment>-<name>` and starts with a 1 GiB limit. How to query it is
+described in [Databases](databases.md#query-a-sqlite-database).
+
+## PostgreSQL
+
+### An instance per environment
+
+A resource of `kind: postgres` runs PostgreSQL for each environment inside its private network
+([ADR-0068](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0068-managed-postgresql.md)),
+with an owner role for migrations and an application role that row-level security applies to:
+
+```yaml title="opngw.yaml"
+resources:
+  db: { kind: postgres, version: "18" }   # 16, 17 or 18
+components:
+  api:
+    depends_on: [db]
+    release: { command: shop migrate }     # runs with MIGRATIONS_URL before new instances
+    secrets:
+      DATABASE_URL: db-url                 # postgres://<app>_app:…@db:5432/<app>
+      MIGRATIONS_URL: db-owner-url         # postgres://<app>_owner:…@db:5432/<app>
+```
+
+| Variables | Secrets |
+| --- | --- |
+| `${db-host}`, `${db-port}`, `${db-database}`, `${db-user}`, `${db-owner-user}` | `db-url`, `db-owner-url`, `db-password`, `db-owner-password`, `db-superuser-password` |
+
+- The owner owns the database and the `public` schema. Tables, sequences and functions it creates
+  are usable by the application role, which has no `BYPASSRLS`. Data lives in a volume of the
+  environment.
+- `depends_on: [db]` makes a component wait for the instance.
+- **`grants: explicit`** gives the application role no rights on what the owner creates, only the
+  connection and the `public` schema; the migrations grant each right
+  (`GRANT SELECT, INSERT ON audit_events TO <app>_app`). Use it when tables must be append-only
+  for the application or `SECURITY DEFINER` functions must stay private. It applies when the
+  instance is created; an existing instance keeps its rights.
+- **`owner: bypass-rls`** lets the owner role bypass row-level security, for migrations and
+  administrative commands across tenants. The application role never does. It is applied on every
+  start, so it also reaches an existing instance; removing the option does not take the right back
+  (`ALTER ROLE <app>_owner NOBYPASSRLS` does).
+
+Backups, point-in-time restore, export and import are described in
+[Databases](databases.md#postgresql).
+
+### A standalone database
+
+`database: <name>` binds a standalone PostgreSQL database of the tenant (console → **Databases**)
+instead of running an instance in the environment
+([ADR-0081](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0081-standalone-postgresql.md)):
+
+```yaml title="opngw.yaml"
+resources:
+  db: { kind: postgres, database: orders }
+```
+
+It provides the same values as an own instance except `db-superuser-password`, with
+`${db-host}` = `db` (the binding). It takes no `version`, `grants` or `owner`: the database has
+them. Connections go through a pooling proxy (transaction pooling, like Hyperdrive), so session
+state such as `SET` without `LOCAL`, `LISTEN` or temporary tables does not survive between
+transactions. A client that prepares named statements keeps its server connection for its
+session; with pgx use `default_query_exec_mode=exec` or `cache_describe` to get pooling. A bound
+database cannot be deleted.
+
+## Sign-in through a user directory
+
+A resource of `kind: oidc` signs people in through a user directory of the tenant
+([ADR-0076](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0076-sign-in-resources.md)):
+
+```yaml title="opngw.yaml"
+resources:
+  auth:
+    kind: oidc
+    directory: Shop            # default: the application's name; created if the tenant has none
+    domain: id.shop.example    # sign-in pages of a directory opngw creates
+    component: web             # default: the only component with a route on a host
+    redirect: /auth/callback   # default
+    scopes: [shop:api]         # API scopes the client may ask for
+components:
+  web:
+    env:
+      OIDC_ISSUER: "${auth-issuer}"
+      OIDC_CLIENT_ID: "${auth-client-id}"
+    secrets:
+      OIDC_CLIENT_SECRET: auth-client-secret
+```
+
+At the first deployment opngw takes the tenant's directory of that name or creates it on `domain`
+(verified at once when the organization has verified that domain or a parent, otherwise with the
+TXT record shown in the console), registers a web client with `https://<host><redirect>` for
+every route host of the component (not `*.` hosts) and keeps its secret. Nothing has to be
+entered by hand. Later deployments add new hosts and scopes to the client. In the application's
+settings another directory, with a new or an existing web client, can be chosen; an existing
+client then gets a new secret. `${auth-directory-id}` is the directory's id.
+
+How the application signs people in is described in [Sign people in](sign-in.md).
+
+## External resources
+
+A bucket or database elsewhere (Supabase, a self-hosted PostgreSQL or MySQL, any S3) takes
+`provider: external`
+([ADR-0073](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0073-external-resources.md)).
+opngw creates nothing; the connection details are asked for once per environment, and the
+components get them under the **same names** as with opngw, so switching is one line:
+
+```yaml title="opngw.yaml"
+resources:
+  db: { kind: postgres, provider: external }   # asks for the secret db-url
+  legacy: { kind: mysql, provider: external }  # MySQL only as external
+  files: { kind: bucket, provider: external }  # asks for files-bucket, -endpoint, -region,
+                                               # -access-key-id and files-secret-access-key
+```
+
+- For a database only the URL is entered (`postgres://user:password@host:5432/database?sslmode=require`
+  or `mysql://…`); a broken URL is refused when it is set. opngw derives `${db-host}`,
+  `${db-port}`, `${db-database}`, `${db-user}` and the secret `db-password` from it at every
+  deployment.
+- An external PostgreSQL database has one role: `db-owner-url`, `db-owner-password` and
+  `${db-owner-user}` equal the application's. There is no `db-superuser-password`, no version,
+  no instance to depend on, and no backups or point-in-time restore by opngw. MySQL gives no
+  owner values.
+- SQLite is always opngw's.
+- External services are reached over the internet; applications cannot reach private addresses.
+
+Values are set in the console, with `opngw env add <NAME>`, or with
+`PUT /api/v1/tenants/{tenant}/applications/{id}/variables/{environment}/{name}`.
+
+## Bindings in the environment
+
+With bindings or PostgreSQL, every component also gets (runners from agent 0.1.5 on):
+
+| Variable | Value |
+| --- | --- |
+| `OPNGW_BINDINGS_URL` | `http://opngw-bindings`, the SDK endpoint; no credentials needed |
+| `OPNGW_BINDINGS` | `{"<name>": {"kind", …}}`; PostgreSQL entries with `host`, `port`, `database`, `user` |
+| `OPNGW_BINDING_<NAME>_PASSWORD` | Password of each PostgreSQL resource (name in upper case, `-` as `_`) |
+
+Prefer the [SDK](sdk.md) (`env.<name>`) over hand-written calls. Native drivers (S3 SDKs,
+PostgreSQL drivers, HTTP clients for the SQLite query API) work through the same names.

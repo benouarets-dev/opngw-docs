@@ -1,0 +1,119 @@
+---
+title: Sign people in
+description: Sign people into your application with a user directory of opngw over OpenID Connect, and accept their tokens on routes.
+updated: 2026-12-04
+audience: developers
+tags: [sign-in, oidc, oauth, user-directories, pkce]
+---
+
+opngw can sign people in for your application: a **user directory** runs hosted, branded sign-in
+pages on a domain of the tenant (for example `https://id.example.com`), with passkeys, passwords,
+an authenticator app, recovery codes, organizations and roles. Your application uses it like any
+OpenID Connect provider. Setting up directories is described in
+[User directories](../administrators/user-directories.md).
+
+> [!TIP]
+> In a hosted application, a `kind: oidc` resource creates the directory and the web client for
+> you and hands the application issuer, client id and secret; see
+> [Bindings](bindings.md#sign-in-through-a-user-directory).
+
+## Sign people in
+
+Starters for Next.js and Go are in
+[`opngw-auth/assets` of opngw-skills](https://github.com/benouarets-dev/opngw-skills/tree/main/opngw-auth/assets)
+(MIT). They keep the tokens in an encrypted cookie, renew them, call an API behind the gateway as
+the person, and sign out at the directory too. Register `<APP_ORIGIN>/auth/callback` as redirect
+URI and `<APP_ORIGIN>/` as address after signing out.
+
+Any OpenID Connect library works; everything comes from
+`https://id.example.com/.well-known/openid-configuration`:
+
+- Authorization code flow with **PKCE (S256)**, required for every application, also with a
+  client secret. Redirect URIs are compared exactly.
+- Scopes: `openid`, `profile`, `email`, `offline_access` (refresh token) and the API scopes
+  registered for the application.
+- The access token is for your APIs behind opngw; send it as `Authorization: Bearer`. It is valid
+  for 10 minutes.
+- Refresh tokens rotate: store the new one before using it. Applications with a secret may use
+  the previous one for 30 more seconds (parallel requests).
+- Keep tokens on the server in an encrypted, `HttpOnly` session cookie; do not hand them to
+  browser code.
+- Identify people by `iss` and `sub`, never by e-mail address.
+- `prompt=login` and `max_age` ask for a new sign-in, for example before something sensitive;
+  check `auth_time`.
+- Services use an application of the kind `service` with `client_credentials`.
+
+```mermaid title="Sign-in for your application" alt="The application redirects the person to the hosted sign-in pages of the user directory, for example id.example.com, with an authorization code request and PKCE. After sign-in, the directory redirects back with a code, and the application exchanges it for tokens. The application then calls an API behind the gateway with the access token as a Bearer token; the gateway validates it and forwards the request with the signed identity header."
+sequenceDiagram
+  participant Browser
+  participant App as Your application
+  participant Dir as User directory id.example.com
+  participant GW as Gateway
+  participant API as Your API
+  Browser->>App: open the application
+  App-->>Browser: redirect, authorization code with PKCE
+  Browser->>Dir: sign in with a passkey or password
+  Dir-->>Browser: redirect with the code
+  Browser->>App: /auth/callback
+  App->>Dir: exchange the code for tokens
+  Dir-->>App: ID, access and refresh token
+  App->>GW: API call, Authorization Bearer
+  Note over GW: validate the token, scopes, permissions
+  GW->>API: request with X-Opngw-Identity
+```
+
+Account creation by mail resumes the original authorization request if the person opens the link
+in the same browser within the request lifetime (30 minutes). Otherwise they finish creating the
+account and arrive at the registered application home or the directory's account page. To resume
+an application invitation after that, start a fresh authorization request and ask the person to
+reopen the invitation.
+
+## Organizations (B2B)
+
+Customers that are organizations are built in: do not build teams, invitations or roles yourself.
+Define roles with permissions in the console, create the organization and invite its first
+member; members invite each other on the account page. With **Organizations** switched on for the
+application, tokens carry `org_id`, `roles` and `permissions`. `organization=<id>` in the
+authorization request asks for one organization; without it people choose.
+
+## Accept the tokens on a route
+
+In a route's access, name the directory and the scopes to require:
+
+```yaml
+access:
+  oauth: { directory: customers, scopes: ["orders:read"] }
+```
+
+Routes can also require permissions and an organization:
+
+```yaml
+access:
+  oauth: { directory: customers, permissions: ["invoices:read"], organization: true }
+```
+
+The application behind it gets the [identity header](identity-header.md) with `sub`, `issuer`,
+`organization` and `permissions`. It must still check that the data belongs to `organization`.
+
+| Answer | Meaning |
+| --- | --- |
+| `401 unauthorized` | No credential |
+| `401` with `error="invalid_token"` | Unknown, expired or revoked token, or wrong issuer or audience |
+| `403 insufficient_scope` | Valid, but a scope is missing |
+| `403 insufficient_permission` | The person lacks a permission (counts from the next token) |
+| `403 organization_required` | The token is for no organization |
+
+## Manage people from the application
+
+Create a management token (console → **Settings → API tokens**) with `people:read` or
+`people:manage` for the tenant and call the management API under
+`/api/v1/tenants/{tenant}/realms/{realm}`: `users`, `invitations`, `organizations`,
+`organizations/{org}/members`, `users/{user}/roles`. Keep the token on the server, never in
+browser code.
+
+## What people can do themselves
+
+`https://id.example.com/account`: name, address, passkeys, password, authenticator app, recovery
+codes, sessions, download of everything stored, deletion of the account. People regain access by
+mail (**Forgot password or lost passkey?**); an administrator can create the same link, or remove a
+lost second factor. Changing how one signs in needs a sign-in within the last 15 minutes.

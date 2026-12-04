@@ -1,0 +1,246 @@
+---
+title: Installation
+description: Install opngw on one server with install.sh, with Docker Compose for development or a multi-region cluster, or from Linux binaries with systemd.
+updated: 2026-12-04
+audience: operators
+tags: [installation, install-sh, docker, compose, systemd, load-balancer]
+---
+
+Pick the smallest setup that does the job:
+
+| Goal | Setup |
+| --- | --- |
+| Production on one server, with hosted applications | [`install.sh`](#one-server-with-installsh) |
+| Try opngw or develop on it | [Docker Compose, one host](#docker-compose-for-development) |
+| High availability, several regions | [Compose cluster](#multi-region-cluster-with-docker-compose) or [Linux hosts with systemd](#linux-hosts-with-systemd) |
+
+After the installation, complete the [first setup](security.md#first-setup) and work through the
+[hardening checklist](security.md#hardening-checklist).
+
+## One server with `install.sh`
+
+The installer sets up a complete installation on one Ubuntu or Debian host (amd64 or arm64) with
+Docker Engine and Docker Compose v2: the control plane, both consoles, the sign-in pages and a
+gateway, plus everything for hosted applications.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/benouarets-dev/opngw/main/install.sh | bash -s -- \
+  --domain example.com --acme-email ops@example.com
+```
+
+Without a checkout, the script fetches the latest release into `~/opngw` (`OPNGW_DIR` changes it)
+and continues there; in a checkout run `./install.sh …`. It pulls the release's images from
+`ghcr.io/benouarets-dev/opngw`; `--build` builds them from source instead (slower, needs several GB
+of memory). Without `--non-interactive` it asks for missing values.
+
+### What it sets up
+
+- **The gateway owns ports 80 and 443.** It serves the tenant console on `app.<domain>` and the
+  platform console on `admin.<domain>` with certificates from opngw's own ACME client (platform
+  routes, [ADR-0056](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0056-platform-routes.md)).
+  No other reverse proxy runs.
+- **Hosting** ([ADR-0057](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0057-single-host-hosting-stack.md)):
+  a [runner](runners.md) that joins by itself, an internal image registry (TLS and login, on
+  `127.0.0.1:5000` and the internal network only) and rootless BuildKit (mTLS, internal network
+  only). Application ports are published on the bridge address `10.233.0.1` only.
+- **Data services** ([data nodes](data-nodes.md)): a storage node and a database node, reached by
+  applications through bindings, and the organizations' image registry on `registry.<domain>`.
+- **Host firewall:** the `opngw-firewall` systemd service keeps the networks of hosted applications
+  away from other tenants, the platform's services, the host and private ranges
+  ([ADR-0072](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0072-tenant-network-isolation.md)).
+  It needs iptables and systemd; without them the installer warns.
+- **AppArmor:** on Ubuntu 23.10 and later the installer loads the profile `opngw-buildkit` so that
+  rootless BuildKit can create its user namespace.
+- **Updater:** a container that lets platform administrators update from the platform console (see
+  [Updates](updates.md)).
+
+```mermaid title="Single-host installation" alt="On one host, the gateway owns ports 80 and 443 and serves the tenant console on app.domain, the platform console on admin.domain and the registry on registry.domain. The consoles and the sign-in pages call opngw-control. The runner starts application containers, builds with BuildKit and pulls from the internal registry. The bindings proxy reaches the storage and database nodes through the gateway. Nodes on other hosts reach the sync API on port 8444."
+flowchart LR
+  internet([Internet]) -->|80, 443| gateway
+  others([Nodes on other hosts]) -->|8444 sync| control
+  subgraph host[Host with Docker network opngw]
+    gateway[gateway]
+    consoles[console, platform,<br/>login]
+    control[control]
+    runner[runner and<br/>application containers]
+    bindings[bindings]
+    data[(storage, database)]
+    build[buildkit, registry]
+  end
+  gateway --> consoles
+  consoles --> control
+  gateway --> runner
+  runner --> bindings
+  bindings -->|:7443| gateway
+  gateway --> data
+  runner --> build
+```
+
+The installer keeps generated keys and settings in `.env` (mode `0600`) and the configuration in
+`.opngw/config`. Re-running it is safe: settings of the last run are the defaults of the next one.
+At the end it prints the one-time setup token for the platform console; if not, read it with
+`docker compose logs control | grep setup_token`.
+
+### DNS records
+
+Point these names at the server before you run the installer, so that certificates can be issued:
+
+| Name | For |
+| --- | --- |
+| `app.<domain>` | Tenant console |
+| `admin.<domain>` | Platform console |
+| `registry.<domain>` | Image registry |
+| `s3.<domain>`, `db.<domain>` | Only with `--public-storage` or `--public-database` |
+| `control.<domain>` | Sync API for nodes on other hosts (`--sync-host`) |
+
+### Options
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--domain <domain>` | – | Base domain; sets `app.<domain>`, `admin.<domain>` and the WebAuthn relying party ID |
+| `--console-domain`, `--platform-domain` | `app.<domain>`, `admin.<domain>` | Domains of the consoles |
+| `--registry-domain` | `registry.<domain>` | Image registry of the organizations |
+| `--storage-domain`, `--database-domain` | `s3.<domain>`, `db.<domain>` | Public endpoints of object storage and SQLite |
+| `--public-storage`, `--public-database` | off | Also publish them for tools outside the installation; give them again with `--update` to keep them |
+| `--acme-email <email>` | – | Contact for Let's Encrypt |
+| `--acme-staging` | off | Use the Let's Encrypt staging directory (testing) |
+| `--no-console-letsencrypt`, `--no-platform-letsencrypt` | off | Keep a console off the gateway, bound to a local address (for example behind a VPN) |
+| `--console-bind`, `--platform-bind` | `127.0.0.1:3000`, `127.0.0.1:3001` | Local addresses of the consoles |
+| `--sync-host <host>` | `control.<domain>` | Name or IP under which other nodes reach the sync API |
+| `--sync-bind`, `--edge-listener-bind` | `0.0.0.0:8444`, `0.0.0.0:8445` | Host addresses of the sync API and the gateway's edge listener |
+| `--region <name>` | `eu` | Region label of this host's gateway |
+| `--allow-registries <list>` | `localhost:5000,docker.io/library` | Image repositories the runner may pull from, comma separated; add for example `ghcr.io/acme` |
+| `--install-docker` | off | Install Docker Engine on Ubuntu or Debian without asking |
+| `--build`, `--no-build` | `--no-build` | Build the images from source, or pull the published ones |
+| `--registry <prefix>`, `--tag <tag>` | the release's images | Image source |
+| `--configure-only` | off | Write configuration, keys and host firewall, then stop; start later with `docker compose up -d` |
+| `--non-interactive` | off | Fail instead of asking for missing values |
+| `--update`, `--version`, `--channel` | – | Update an installation (see [Updates](updates.md)) |
+
+The runner pins PostgreSQL 16, 17 and 18 images by digest (`[hosting] postgres_images`); a version it
+cannot pull is not offered.
+
+### Grow beyond one host
+
+The installation can be extended with gateways, edges, runners and data nodes on other hosts:
+
+1. Copy `.opngw/config/sync-ca.pem` to the new host.
+2. Point the node's `[sync] endpoint` at `https://<sync host>:8444` with that CA.
+3. Create a setup key in the platform console under **Nodes → Setup keys**.
+4. Approve the new node in the platform console if the key requires it.
+
+See [Nodes](nodes.md), [Runners](runners.md) and [Data nodes](data-nodes.md).
+
+## Docker Compose for development
+
+`deploy/compose/single` in the repository starts the control plane, a gateway and both consoles on
+one host:
+
+```sh
+cd deploy/compose/single
+export OPNGW_SETUP_KEY=$(openssl rand -hex 32)
+docker compose up -d
+docker compose logs control | grep setup_token
+```
+
+| Address | What |
+| --- | --- |
+| `http://localhost:3001` | Platform console: first administrator (setup token), organizations, nodes |
+| `http://localhost:3000` | Tenant console |
+| `https://localhost:8443` | Gateway (self-signed until a certificate is issued) |
+
+Keep `OPNGW_SETUP_KEY`: it registers gateways. The volumes hold the PKI master key and the snapshot
+signing key; back them up. For user directories without a domain and mail server, add
+`compose.dev.yaml` (directory on `localhost:3002`, mails in Mailpit at `http://localhost:8025`).
+
+### Build the images yourself
+
+```sh
+git clone https://github.com/benouarets-dev/opngw && cd opngw
+for target in control gateway edge agent; do
+  docker build -f deploy/docker/Dockerfile --target $target -t opngw/$target:dev .
+done
+for app in console platform login; do
+  docker build -f deploy/docker/console.Dockerfile --build-arg APP=$app -t opngw/$app:dev .
+done
+```
+
+On builders with little memory add
+`--build-arg CARGO_PROFILE_RELEASE_LTO=off --build-arg CARGO_BUILD_JOBS=2`.
+
+## Multi-region cluster with Docker Compose
+
+`deploy/compose/cluster` starts a control plane, gateways in the regions `eu` and `us`, and edges:
+
+```sh
+export OPNGW_SETUP_KEY_EU=$(openssl rand -hex 32)
+export OPNGW_SETUP_KEY_US=$(openssl rand -hex 32)
+export OPNGW_SETUP_KEY_EDGE=$(openssl rand -hex 32)
+docker compose -f deploy/compose/cluster/compose.yaml up -d \
+  --scale gateway-eu=2 --scale gateway-us=2 --scale edge=3
+```
+
+`deploy/compose/cluster/smoke.sh` starts the cluster, scales it and checks that every edge forwards.
+
+## Linux hosts with systemd
+
+The GitHub release of each version contains `opngw-<version>-linux-<arch>.tar.gz` with the binaries,
+systemd units and example configuration. `scripts/release.sh` in the repository also builds `.deb`
+and `.rpm` packages (see [Releases](releases.md)).
+
+1. Install the package, or unpack the tarball into `/usr/bin` and `/usr/lib/systemd/system`.
+2. Copy the example configuration from `/usr/share/doc/opngw/examples/` into `/etc/opngw/` (mode
+   `0640`, group `opngw`) and adapt it (see [Configuration](configuration.md)).
+3. Check the files before starting:
+
+   ```sh
+   opngw-control --check --config /etc/opngw/control.toml
+   opngw-gateway --check --config /etc/opngw/gateway.toml
+   ```
+
+4. Enable and start the hardened systemd units:
+
+   ```sh
+   systemctl enable --now opngw-control
+   systemctl enable --now opngw-gateway
+   ```
+
+## Behind an external load balancer
+
+`opngw-edge` is optional. When an external load balancer sits in front of the gateways, tell the
+gateways which networks it sends from in `gateway.toml`:
+
+```toml title="gateway.toml"
+[listener]
+# HTTP-mode load balancer: take the client address from X-Forwarded-For, only on connections
+# from these networks.
+trusted_proxies = ["10.0.0.0/16"]
+# TCP-mode load balancer: connections from these networks must start with a PROXY protocol v2
+# header carrying the client address.
+proxy_protocol = ["10.0.0.0/16"]
+```
+
+Restrict both lists to the load balancer's source networks. Let the load balancer poll `/readyz` on
+the gateways' admin address (see [Monitoring](monitoring.md)).
+
+## Verify
+
+```sh
+curl -sf http://127.0.0.1:9090/readyz
+curl -s --cacert ca.pem https://localhost:8443/.well-known/opngw/jwks.json
+```
+
+The JWKS lists one key per gateway. An unknown path answers `404` with `no_route`.
+
+## The command line tool
+
+Every installation serves an install script for the `opngw` command line tool at `/cli/install` of
+its tenant console:
+
+```sh
+curl -fsSL https://<your-console>/cli/install | sh
+opngw login                                   # the console the script stored
+opngw login --server https://<your-console>   # if another console is stored already
+```
+
+See [CLI](../developers/cli.md).

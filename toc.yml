@@ -1,0 +1,16 @@
+items:
+  - name: Get started
+    href: get-started/
+    description: What opngw is, how it fits together, and your first deployment in five minutes.
+  - name: Developers
+    href: developers/
+    description: Describe applications in opngw.yaml, deploy them, and use databases, storage and APIs.
+  - name: Administrators
+    href: administrators/
+    description: Run tenants and organizations, sign-in, SSO, protection, certificates and audit.
+  - name: Self-hosting
+    href: self-hosting/
+    description: Run opngw on your own servers, from a single host to runners, nodes and backups.
+  - name: Reference
+    href: reference/
+    description: Manifest schema, CLI commands, management API, error codes and limits.

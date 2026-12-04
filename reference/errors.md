@@ -1,0 +1,114 @@
+---
+title: Error codes
+description: Error answers of the gateway, the management API and the bindings endpoint, with what to check.
+updated: 2026-12-04
+audience: [developers, operators]
+tags: [reference, errors, troubleshooting]
+---
+
+Every answer of the gateway carries `X-Request-Id`. Log the same id in your application, so
+gateway and application entries can be matched, and look a request up in the traffic log with
+`GET /api/v1/tenants/{tenant}/traffic?request_id=<id>`.
+
+## Gateway
+
+A gateway answer is JSON:
+
+```json
+{ "error": "no_route", "request_id": "0f8c2b6e…" }
+```
+
+| Status | Code | Meaning | Check |
+| --- | --- | --- | --- |
+| 400 | `bad_request` | Malformed request, or rejected by the OpenAPI document | Security events |
+| 401 | `unauthorized` | Missing or invalid credential | The route's `access`; [Publish an API](../developers/apis/publish.md) |
+| 403 | `insufficient_scope` | A scope is missing | Scopes of the key or token |
+| 403 | `insufficient_permission` | The person lacks a permission (roles of the user directory) | Roles; counts from the next token |
+| 403 | `organization_required` | The token is for no organization | Organizations of the application |
+| 403 | `blocked` | Firewall rule or WAF (the status can differ per rule) | Security events |
+| 403 | `challenge_required` | A `challenge` rule, client without clearance | Rules |
+| 404 | `no_route` | Host and path match no deployed route | Deployment, host, prefix |
+| 410 | `version_retired` | API version retired or past its sunset | [API versions](../developers/apis/versions.md) |
+| 413 | `payload_too_large` | Above the route's body limit | Route `max_body` |
+| 421 | `wrong_region` | Tenant pinned to another data region | DNS, edges |
+| 429 | `rate_limited` | Rate limit or quota reached | `Retry-After` |
+| 502 | `bad_gateway` | Target closed or sent an invalid answer | Application log |
+| 503 | `no_healthy_target` | All targets unhealthy or their circuit is open | Health check |
+| 503 | – | A sleeping environment did not start within 30 s; `Retry-After: 5` | [Scale to zero](../developers/applications/environments.md#scale-to-zero) |
+| 504 | `gateway_timeout` | No response head within the route's timeout | Application, route `timeout` |
+
+Other codes come from your application. gRPC callers get the matching `grpc-status`. A `401` for
+an invalid token carries `WWW-Authenticate: Bearer realm="opngw", error="invalid_token"`; the
+reason is not revealed to the client.
+
+### No route or no healthy target
+
+1. **Deployed?** A tenant draft alone is not live: `opngw config apply --dry-run` shows
+   differences, the console shows the rollout per node. For applications, check the deployment.
+2. **Host:** a route with `host` does not answer on an IP address or another name.
+3. **Prefix:** whole path segments, without the version segment (`/v2`).
+4. **Target:** reachable from the gateway (inside containers not `127.0.0.1`), the health check
+   path answers `200` and is not protected by the application's own authentication.
+5. A target returns after enough successful health checks and its probation time.
+
+## Management API
+
+Errors of the management API are JSON with a stable code and a human-readable message:
+
+```json
+{ "error": "missing_inputs", "message": "secret smtp-password is missing in production" }
+```
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| 400 | `bad_request` | The request is malformed; the message names the field |
+| 401 | `unauthorized` | Sign-in or a management token is required |
+| 403 | `forbidden` | Your role or the token's scopes do not allow this |
+| 403 | `token_scope` | The management token lacks a scope |
+| 403 | `mfa_required`, `sign_in_again` | The action needs a recent or stronger sign-in |
+| 403 | `read_only` | A database editor query writes without `"write": true` |
+| 404 | `not_found` | The object does not exist or you may not see it |
+| 409 | `conflict` | An object with that name already exists |
+| 409 | `in_use` | The object is still used (a bound database, an API version with routes) |
+| 409 | `busy` | Another operation on the object is running |
+| 409 | `no_runner` | No approved runner can take the application environment |
+| 409 | `no_isolate_runner` | The environment has isolates, but no runner supports them |
+| 409 | `installation_in_use` | A GitHub connection is still used by applications (`?force=true`) |
+| 409 | `installation_unavailable` | The GitHub connection of the application cannot be used in this tenant |
+| 409 | `not_running` | The PostgreSQL instance is not running |
+| 413 | `too_large` | Upload or archive above the limit |
+| 422 | `invalid` | The object fails validation; the message names the problem |
+| 422 | `invalid_manifest` | `opngw.yaml` has problems, one per line in the message |
+| 422 | `invalid_deployment` | Unpinned or missing images, unknown environment, workflows |
+| 422 | `missing_inputs` | Secrets or variables the manifest asks for are not set |
+| 422 | `no_manifest` | The repository has no `opngw.yaml` at the given path |
+| 422 | `rule_conflict` | A firewall rule conflicts with another |
+| 429 | `too_many` | Too many attempts; try again later |
+| 500 | `internal` | Unexpected error; the control plane log has details |
+| 502 | `repository_unreachable`, `github_unreachable`, `runner_unavailable` | An upstream service did not answer |
+| 503 | `unavailable` | A service the request needs is not available |
+
+## Bindings endpoint
+
+The SDK endpoint `http://opngw-bindings` answers `{"error": {"code", "message"}}`; the code is
+also in the header `x-opngw-error`.
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| 400 | `invalid` | Malformed call |
+| 400 | `sql` | SQL error of a SQLite query |
+| 404 | `binding_not_found` | No binding of that name in the environment |
+| 404 | `object_not_found` | No such object in the bucket |
+| 409 | `wrong_kind` | The binding has another kind |
+| 412 | `precondition_failed` | `if-match` / `if-none-match` failed |
+| 413 | `too_large` | Object or result too large |
+| 416 | `range_not_satisfiable` | Range outside the object |
+| 502 | `unavailable` | The data service is not reachable or refused the environment's credential; redeploy the environment to renew it |
+| 504 | `timeout` | The data service did not answer in time |
+
+## Data services
+
+| Answer | Meaning |
+| --- | --- |
+| `403 QuotaExceeded` | A bucket write would pass the tenant's storage quota |
+| `507 full` | A SQLite database reached its size limit |

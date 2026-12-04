@@ -1,0 +1,148 @@
+---
+title: Deployments
+description: Deploy an application environment, follow the rollout, read logs and roll back.
+updated: 2026-12-04
+audience: developers
+tags: [applications, deployments, rollback, logs]
+---
+
+A deployment runs an application's `opngw.yaml` in one environment on a runner node
+([ADR-0054](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0054-application-deployments.md)).
+Images are either built by opngw from a connected repository or built elsewhere and referenced by
+digest.
+
+Prerequisites: an application with its [manifest](manifest.md) and everything the manifest asks for
+([Secrets and settings](secrets-and-settings.md)).
+
+> [!NOTE]
+> **Self-hosting:** your installation also needs an approved [runner](../../self-hosting/runners.md).
+
+## Deploy from a linked directory
+
+The shortest way, after `opngw login` and `opngw link`:
+
+```sh
+opngw deploy --prod --wait
+```
+
+`deploy` stores a changed `./opngw.yaml` first (as `opngw app push` does), deploys to
+`production` (`--prod`), the environment given with `--env`, or else the manifest's first, and
+with `--wait` follows the status, new build output and the containers until the deployment is
+live; then it prints the public addresses. It exits with 0 when live and 1 when the deployment
+fails or is superseded. An application built from a connected repository reads `opngw.yaml` there,
+so push manifest changes instead.
+
+## Build from GitHub
+
+With the single-host installation (BuildKit and registry included) opngw builds the components
+itself:
+
+```sh
+opngw app import https://github.com/acme/shop --branch main --token-file token.txt
+opngw app deploy shop --environment production --wait
+```
+
+Every deployment builds the components that have a `build` section (they need a Dockerfile for
+now) before it rolls them out. Without a token, connect GitHub instead; see [GitHub](../github.md).
+
+## Deploy prebuilt images
+
+Build and push the images, then deploy their digests:
+
+```sh
+opngw app push -f opngw.yaml      # creates the application or replaces its manifest
+docker buildx build --push -t registry.opngw.com/acme/shop/api:1.4.0 services/api
+DIGEST=$(docker buildx imagetools inspect registry.opngw.com/acme/shop/api:1.4.0 \
+  --format '{{json .Manifest.Digest}}' | tr -d '"')
+opngw app deploy shop --environment production \
+  --image api=registry.opngw.com/acme/shop/api@$DIGEST \
+  --image web=registry.opngw.com/acme/shop/web@sha256:… \
+  --wait
+```
+
+Components with a pinned `image` in the manifest (for example a database) need no `--image`.
+Images of your organization's [registry](../registry.md) are pulled by the runners from the
+internal registry; images of another organization's registry are refused.
+
+## What happens
+
+```mermaid title="Deployment flow" alt="A push to the connected branch, opngw deploy or the console starts a deployment in opngw-control. Control sends a signed assignment to the runner. The runner builds components with a build section with BuildKit, which pushes the image to the internal registry, and pulls images by digest. The runner runs the release command, starts the new containers next to the old ones and reports them ready; control then publishes a gateway snapshot with the new targets, and the old containers are removed 30 seconds later."
+sequenceDiagram
+  participant Dev as Push or CLI
+  participant Control as opngw-control
+  participant Runner
+  participant BK as BuildKit
+  participant Reg as Registry
+  participant GW as Gateway
+  Dev->>Control: start a deployment
+  Control->>Runner: signed assignment
+  Runner->>BK: build, if a component has a build section
+  BK->>Reg: push the image
+  Runner->>Reg: pull by digest
+  Note over Runner: release command, then new containers
+  Runner-->>Control: replicas ready
+  Control->>GW: snapshot with the new targets
+  Note over Runner: old containers go after 30 s
+```
+
+1. **Release step.** Each `release` command runs once in the new image next to the running
+   version (migrations). A non-zero exit fails the deployment.
+2. **Rollout.** New containers start next to the old ones. When a new container passes its
+   readiness check, the gateway gets it as a target; 30 seconds later the old one is removed.
+3. **Live.** When every replica of the new version is ready. Routes from the manifest are served
+   by the gateway with their access rules, rate limits, WAF and identity header.
+
+A failed release step, or a new version that is not ready within 15 minutes, fails the deployment
+and leaves the previous version running. The console shows the message and the last state of each
+container.
+
+## Logs
+
+```sh
+opngw logs --follow --since 1h          # output of every component's containers
+opngw logs --component api --tail 200
+opngw logs --build                      # build output of the newest deployment
+```
+
+The application page shows the same (**Logs**: component, lines per container). The control
+plane asks the runner on request; it does not store logs. Reading logs needs `config:deploy`,
+since output may contain personal data. API:
+`GET /api/v1/tenants/{tenant}/applications/{id}/logs?component=api&environment=production&tail=200`.
+
+## Roll back
+
+**Deploy again** on an earlier deployment (console, mobile app) or
+`POST …/deployments/{id}/redeploy` deploys its images once more. Like every deployment it uses the
+current `opngw.yaml`: read again from the connected repository's branch, else the one stored with
+the application.
+
+## API
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/v1/tenants/{tenant}/applications/{id}/inputs?environment=` | Declared secrets and variables, what is missing |
+| `PUT /api/v1/tenants/{tenant}/applications/{id}/variables/{environment}/{name}` | `{ "value": "…" }` |
+| `GET /api/v1/tenants/{tenant}/applications/{id}/secrets` | Names, environments and dates |
+| `PUT /api/v1/tenants/{tenant}/applications/{id}/secrets/{environment}/{name}` | `{ "value": "…" }` |
+| `DELETE /api/v1/tenants/{tenant}/applications/{id}/secrets/{environment}/{name}` | Delete |
+| `GET /api/v1/tenants/{tenant}/applications/{id}/deployments?offset=&limit=` | History, newest first |
+| `POST /api/v1/tenants/{tenant}/applications/{id}/deployments` | `{ "environment", "images": { "<component>": "<ref@sha256:…>" } }` |
+| `GET /api/v1/tenants/{tenant}/applications/{id}/deployments/{deployment}` | Status and containers |
+| `POST /api/v1/tenants/{tenant}/applications/{id}/deployments/{deployment}/redeploy` | Rollback |
+| `GET /api/v1/tenants/{tenant}/applications/{id}/logs?component=&environment=&tail=` | Recent container output |
+
+Secrets need `config:write`, deployments `config:deploy`. Audit actions:
+`application.secret.set`, `application.secret.delete`, `application.deploy`.
+
+| Error | Meaning |
+| --- | --- |
+| `422 invalid_deployment` | One problem per line: unpinned or missing images, unknown environment, workflows |
+| `422 missing_inputs` | One missing secret or variable per line |
+| `409 no_runner` | No approved runner can take the environment |
+| `409 no_isolate_runner` | The environment has isolates but no runner supports them |
+
+## Limits
+
+- One runner per application environment; all replicas run there.
+- Workflow components cannot be deployed yet.
+- A route whose host and prefix the tenant configuration already routes is left out.

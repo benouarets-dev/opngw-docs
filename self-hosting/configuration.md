@@ -1,0 +1,260 @@
+---
+title: Configuration
+description: The essential settings of control.toml, including the platform API, sessions, ACME, user directories, mail, hosting and mobile app notifications.
+updated: 2026-12-04
+audience: operators
+tags: [configuration, control-toml, gateway-toml, settings]
+---
+
+The control plane reads `control.toml`, each gateway `gateway.toml`. `install.sh` writes both; for
+other setups start from the examples in the repository,
+[`deploy/config/control.example.toml`](https://github.com/benouarets-dev/opngw/blob/main/deploy/config/control.example.toml)
+and
+[`deploy/config/gateway.example.toml`](https://github.com/benouarets-dev/opngw/blob/main/deploy/config/gateway.example.toml),
+which list every option with its default.
+
+Check a file before you start a service:
+
+```sh
+opngw-control --check --config /etc/opngw/control.toml
+opngw-gateway --check --config /etc/opngw/gateway.toml
+```
+
+## Control plane basics
+
+```toml title="control.toml"
+public_origin = "https://console.example.com"
+signing_key = "/var/lib/opngw/sync-signing.pk8"
+
+[listener]
+address = "127.0.0.1:8080"
+
+[database]
+url = "sqlite:///var/lib/opngw/control.db"
+
+[pki]
+master_key = "/var/lib/opngw/pki-master.key"
+public_url = "https://control.example.com"
+auto_setup = true
+
+[sync]
+address = "0.0.0.0:8444"
+names = ["control.example.com"]
+ca_out = "/shared/sync-ca.pem"
+```
+
+- `public_origin` must be the address people type: passkeys and the CSRF check depend on it. `http`
+  is allowed for `localhost` only.
+- `signing_key` signs configuration snapshots and audit checkpoints. Nodes pin its public key. It is
+  created with mode `0600` on the first start.
+- The management API (`[listener]`) is served in plain HTTP on loopback only; any other address needs
+  `tls = { cert = "…", key = "…" }`.
+- `[pki] master_key` seals CA keys and other secrets; `public_url` is the base of CRL, OCSP and ACME
+  server URLs; `auto_setup` creates the CAs on the first start. See [PKI](pki.md).
+- `[sync]` serves the sync API for nodes. Without `tls` it gets a certificate from the
+  infrastructure CA for `names` and renews it by itself; `ca_out` writes the root certificate to a
+  file for the nodes. Without `[sync]`, deployments are stored but not distributed.
+
+Keep the signing key, the master key and the database in your [backups](backups.md).
+
+## Platform API and console
+
+The platform API serves the platform console
+([ADR-0017](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0017-separate-platform-console.md)).
+Bind it to a private address; TLS is required unless the address is loopback.
+
+```toml title="control.toml"
+[platform]
+address = "10.0.0.10:8081"
+tls = { cert = "certs/platform.pem", key = "certs/platform-key.pem" }
+public_origin = "https://platform.example.com"
+
+# WebAuthn relying party ID: the common parent domain if the consoles use different subdomains.
+rp_id = "example.com"
+```
+
+`rp_id` is a top-level key; put it above the first section in the file.
+
+## Console sessions
+
+```toml title="control.toml"
+[sessions]
+lifetime_minutes = 720           # without "stay signed in"
+idle_minutes = 60
+persistent_lifetime_days = 30    # "stay signed in"
+persistent_idle_days = 7
+```
+
+## ACME client
+
+Public certificates for tenants and for the consoles come from an ACME CA
+([ADR-0013](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0013-acme-client.md)). It
+needs `[pki]`, and gateways with `listener.http_address` on port 80 for HTTP-01.
+
+```toml title="control.toml"
+[acme]
+directory = "https://acme-v02.api.letsencrypt.org/directory"
+contact = ["mailto:ops@example.com"]
+accept_terms = true
+# URL prefixes that tenants' webhook DNS providers (DNS-01) may call; empty disables webhooks.
+dns_webhooks = ["https://dns-hook.example.com/acme/"]
+```
+
+> [!WARNING]
+> Tenants choose the webhook URL of their DNS provider. List only services that are meant for
+> tenants in `dns_webhooks`.
+
+## Platform routes
+
+The gateways serve the consoles and other platform hosts themselves, with certificates from the ACME
+client; no other reverse proxy is needed
+([ADR-0056](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0056-platform-routes.md)).
+
+```toml title="control.toml"
+[[platform_route]]
+host = "app.example.com"
+upstream = ["control:3000"]
+
+[[platform_route]]
+host = "admin.example.com"
+upstream = ["control:3001"]
+```
+
+A platform route may set `max_body_bytes` and `timeout_ms` above the gateways' defaults, for example
+for object storage or the image registry (see [Data nodes](data-nodes.md)).
+
+## User directories
+
+User directories ([ADR-0048](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0048-user-directories.md))
+need `[pki]`, the sign-in API and the sign-in pages:
+
+```toml title="control.toml"
+[login]
+address = "127.0.0.1:8082"          # sign-in API, for the sign-in pages only
+upstream = ["127.0.0.1:3002"]       # sign-in pages, as gateways reach them
+# upstream_tls = false              # mTLS with certificates of the own CA towards the pages
+# allow_localhost = false           # development: directories on localhost without proof and TLS
+# Trusted HTTPS hosts of external OpenID Connect providers (discovery, authorization, token, keys).
+oidc_upstream_hosts = ["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com"]
+```
+
+Start the sign-in pages ([opngw-login](https://github.com/benouarets-dev/opngw-login), image `opngw/login`) with `OPNGW_LOGIN_API_URL` pointing at the
+sign-in API. Neither is public: people reach the pages through the gateways. Run the pages on the
+same host as the gateways or on a private network, or use `upstream_tls`. The sign-in API needs TLS
+unless it is on a loopback address.
+
+`oidc_upstream_hosts` lists the exact host names that directories may use for
+[external OpenID Connect sign-in](../administrators/user-directories.md#sign-in-with-an-external-openid-connect-provider).
+Host names match exactly.
+
+### Mail
+
+Invitations, sign-up, regaining access and notices need a mail server
+([ADR-0049](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0049-mail-and-second-factor.md)).
+Without `[mail]` no mails are sent.
+
+```toml title="control.toml"
+[mail]
+host = "smtp.example.com"
+port = 587
+security = "starttls"            # "tls" (usually 465), "starttls" (587), "none" for local development only
+from = "no-reply@example.com"
+username = "opngw"
+password_file = "/run/secrets/smtp-password"
+# ca = "certs/mail-ca.pem"       # additional certificate authority
+```
+
+For development, use [Mailpit](https://mailpit.axllent.org), which shows mails instead of delivering
+them:
+
+```toml title="control.toml"
+[mail]
+host = "127.0.0.1"
+port = 1025
+security = "none"
+from = "no-reply@opngw.local"
+```
+
+## Hosted applications
+
+`install.sh` writes `[hosting]`; see [Runners](runners.md) and [Data nodes](data-nodes.md) for what
+the keys mean.
+
+```toml title="control.toml"
+[hosting]
+build_registry = "registry:5000"           # BuildKit pushes here
+pull_registry = "localhost:5000"           # runners pull from here
+backup_endpoint = "http://storage:9000"    # database backups; none without it
+storage_quota_bytes = 107374182400         # per tenant in buckets; no limit without it
+
+[hosting.bindings]                         # data services only inside the installation (ADR-0083)
+address = "gateway:7443"                   # the gateways' bindings listener
+storage = "storage:9000"                   # S3 API of the storage node, as the gateways reach it
+database = "database:9100"                 # SQLite query API of the database node
+```
+
+## Staged rollouts
+
+```toml title="control.toml"
+[rollout]
+canary_regions = ["eu"]
+bake_seconds = 60
+```
+
+See [Nodes](nodes.md#staged-rollouts).
+
+## Mobile app notifications
+
+Notifications of the [mobile app](../administrators/mobile-app.md) go through the Expo push service
+([ADR-0078](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0078-mobile-app-sign-in.md)).
+They are enabled by default.
+
+```toml title="control.toml"
+[push]
+enabled = true                                      # false: no notifications at all
+endpoint = "https://exp.host/--/api/v2/push/send"   # default
+# access_token_env = "OPNGW_PUSH_TOKEN"             # or access_token_file, if the service requires one
+```
+
+Messages contain the event, the names of the application and environment and their IDs, never logs,
+secrets or personal data. The app signs in through the tenant console and reaches the management API
+through the console's address, so the console must forward `/api/v1/*` to the control plane (it does
+by default).
+
+## In-dashboard updates
+
+```toml title="control.toml"
+[updates]
+dir = "/var/lib/opngw/updates"   # volume shared with the updater container
+# releases_url = "https://api.github.com/repos/benouarets-dev/opngw/releases"
+```
+
+Without `[updates]`, updates are reported as not available in the platform console. See
+[Updates](updates.md).
+
+## Gateway essentials
+
+```toml title="gateway.toml"
+[listener]
+address = "0.0.0.0:8443"
+http_address = "0.0.0.0:80"      # ACME HTTP-01 and redirect to HTTPS
+
+[admin]
+address = "127.0.0.1:9090"       # /healthz, /readyz, /metrics; keep it internal
+
+[sync]
+endpoint = "https://control.example.com:8444"
+ca = "/etc/opngw/sync-ca.pem"
+setup_key_file = "/run/secrets/opngw-setup-key"
+node_name = "gw-eu-1"
+state_dir = "/var/lib/opngw"
+
+# GeoIP databases (MaxMind DB format) for the rule fields ip.country, ip.asn and ip.as_org.
+[geoip]
+databases = ["/var/lib/opngw/geoip/country.mmdb", "/var/lib/opngw/geoip/asn.mmdb"]
+```
+
+Without `listener.tls` files, a gateway uses a self-signed default certificate; certificates from
+the control plane are selected by SNI. `idp_ca` adds CA certificates for identity providers with a
+private CA. Load balancer settings are described in
+[Installation](installation.md#behind-an-external-load-balancer).

@@ -1,0 +1,95 @@
+---
+title: Environments
+description: Branches per environment, overrides, replica changes without a commit, and scale to zero.
+updated: 2026-12-04
+audience: developers
+tags: [applications, environments, replicas, scale-to-zero]
+---
+
+An environment is one running copy of an application, such as `production` or `staging`, with its
+own secrets, settings, resources, private network and deployments.
+
+## Branches and overrides
+
+Without an `environments` section the application has one environment, `production`, deployed
+from the default branch. Each environment deploys either a `branch`, the default branch (one
+environment without `branch`), or pull request previews (`pull_requests: true`, one environment).
+
+```yaml title="opngw.yaml"
+environments:
+  production:                   # the default branch
+    components:
+      api: { replicas: 3 }
+  staging:
+    branch: develop
+  preview:
+    pull_requests: true         # one preview per pull request
+    components:
+      web:
+        env: { NEXT_PUBLIC_BANNER: preview }
+```
+
+`components` changes `replicas`, `resources`, `env` and `secrets` of single components in that
+environment.
+
+The environment with `pull_requests: true` is the template of the pull request previews: each
+open pull request runs as `<name>-pr-<number>` with its own hosts. See [Previews](../previews.md).
+
+## Change replicas without a commit
+
+Replicas can be changed from the console, the mobile app or the API
+([ADR-0082](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0082-applications-expose-services.md)):
+
+```http
+PUT /api/v1/tenants/{tenant}/applications/{id}/replicas
+Content-Type: application/json
+
+{ "environment": "production", "component": "api", "replicas": 4 }
+```
+
+- The change reaches the live version right away (a sleeping environment takes it when it wakes)
+  and wins over `opngw.yaml` in later deployments.
+- `"replicas": null` hands the decision back to the manifest.
+- `GET …/replicas` lists the manifest's value, the override and what runs, per environment and
+  component.
+- It needs `config:deploy` and is audited as `application.replicas.set`.
+
+## Scale to zero
+
+`scale_to_zero` lets an environment stop its containers while nobody calls it
+([ADR-0085](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0085-scale-to-zero.md)).
+It is off unless an environment turns it on:
+
+```yaml title="opngw.yaml"
+environments:
+  staging:
+    branch: develop
+    scale_to_zero: { idle: 15m }   # idle: 1m–24h, default 15m
+```
+
+- After `idle` without a request to any of its sleeping components, the environment stops them.
+  The next request waits while they start again (a cold start of a few seconds) and then goes
+  through. If they aren't ready within 30 s the gateway answers `503` with `Retry-After: 5`.
+- **Which components sleep:** by default every `api`, `application` and `isolate` with routes and
+  without volumes. `scale_to_zero: true` on a component adds it even with volumes (the volumes are
+  kept) or without routes (an internal service that wakes with the environment);
+  `scale_to_zero: false` keeps it running. PostgreSQL instances, buckets and SQLite databases
+  never sleep.
+- All sleeping components of the environment stop and start together, so they can keep calling
+  each other by name. A component with an in-process scheduler or a queue consumer should keep
+  `scale_to_zero: false`: nothing runs in a sleeping container.
+- A container starts fresh after a sleep: files written inside it (outside volumes) and its
+  earlier logs are gone, as after a deployment. Deploying always starts every component.
+- An environment with `scale_to_zero` needs at least one routed component that sleeps;
+  `scale_to_zero: true` isn't allowed on workflows.
+
+### Watch it
+
+- The state of each environment (`running`, `stopping`, `idle`, `starting`), its last request and
+  its cold starts: `GET /api/v1/tenants/{tenant}/applications/{id}/scale`.
+- Gateways count held requests in the metrics `opngw_cold_start_requests_total` and
+  `opngw_cold_start_wait_seconds`.
+
+Runners from agent 0.1.5 on start a woken container within a fraction of a second of its readiness
+check passing; older runners take 10–20 s longer. Measured on a small host, a request to a
+sleeping Python application was answered after 0.6 s (p95 0.63 s), its own start included.

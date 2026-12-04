@@ -1,0 +1,37 @@
+items:
+  - name: Overview
+    href: index.md
+  - name: Organization and access
+    items:
+      - name: Organizations and tenants
+        href: tenants-and-organizations.md
+      - name: Members and roles
+        href: members-and-roles.md
+      - name: Single sign-on with SAML
+        href: saml.md
+      - name: Provisioning with SCIM
+        href: scim.md
+      - name: Mobile app
+        href: mobile-app.md
+  - name: Sign-in for applications
+    items:
+      - name: User directories
+        href: user-directories.md
+  - name: Protection
+    items:
+      - name: Firewall and WAF
+        href: firewall-waf.md
+  - name: Certificates
+    items:
+      - name: Certificates
+        href: certificates.md
+      - name: Internal ACME server
+        href: internal-acme.md
+  - name: Data and compliance
+    items:
+      - name: Audit log and retention
+        href: audit-and-retention.md
+      - name: Log export
+        href: log-export.md
+      - name: Moving a tenant
+        href: tenant-export.md
