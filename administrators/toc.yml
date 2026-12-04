@@ -17,6 +17,8 @@ items:
     items:
       - name: User directories
         href: user-directories.md
+      - name: Enterprise SSO for applications
+        href: enterprise-sso.md
   - name: Protection
     items:
       - name: Firewall and WAF

@@ -147,6 +147,22 @@ unless it is on a loopback address.
 [external OpenID Connect sign-in](../administrators/user-directories.md#sign-in-with-an-external-openid-connect-provider).
 Host names match exactly.
 
+### Enterprise SSO
+
+[Enterprise SSO](../administrators/enterprise-sso.md) for organizations of user directories
+([ADR-0109](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0109-enterprise-sso-for-applications.md))
+needs nothing beyond `[login]` and `[pki]`:
+
+- The sign-in pages must forward `/sso/callback`, `/sso/saml/acs`, `/sso/continue` and `/sso/test`
+  (opngw-login does this); identity providers post SAML responses to `/sso/saml/acs` on the
+  directory's domain.
+- Identity provider URLs must use HTTPS. They are not limited by `oidc_upstream_hosts`, because
+  customers bring their own providers; with `allow_localhost` plain HTTP to loopback is accepted
+  for development.
+- SCIM runs on the public API at `[pki] public_url` under `/scim/v2/directory/<organization>`;
+  forward `/scim/` there, as for the console's SCIM.
+- Client secrets are sealed with the PKI master key.
+
 ### Mail
 
 Invitations, sign-up, regaining access and notices need a mail server
