@@ -69,6 +69,13 @@ const pool = new pg.Pool({ connectionString: (await env.db.info()).connectionStr
   missing binding throws `BindingNotFoundError`.
 - **PostgreSQL:** `info()` returns connection data for your own driver; `info("owner")` the owner
   role for migrations. Connections go through the pooling proxy, so avoid session state.
+  In an isolate, `env.db` is also shaped like Hyperdrive: `connectionString`, `host`, `port`,
+  `user`, `password`, `database` and `connect()` for the application role, and `await
+  env.db.owner()` for the owner. Drivers that use `cloudflare:sockets` (`pg`, `postgres`) connect
+  with `env.db.connectionString`; the connection runs over the environment's bindings socket
+  to the same pool
+  ([ADR-0121 §11](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0121-durable-objects-in-every-language.md)).
+  Read these properties inside a handler, not at the top level of the module.
 - Without the module augmentation, use the typed accessors `sqlite("cache")`, `bucket("files")`
   and `postgres("db")`.
 
