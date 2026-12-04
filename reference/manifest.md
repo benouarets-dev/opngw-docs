@@ -104,7 +104,7 @@ At least one trigger is required. Workflows are accepted but not run yet.
 | Field | Description |
 | --- | --- |
 | `branch` | Branch that deploys here; none: the default branch (only one environment) |
-| `pull_requests` | `true`: one preview per pull request (only one environment; not run yet) |
+| `pull_requests` | `true`: one [preview](../developers/previews.md) per pull request (only one environment) |
 | `components.<name>` | Overrides: `replicas`, `resources`, `env`, `secrets` |
 | `scale_to_zero` | `{ idle: 15m }` (1m–24h, default 15m), or absent: always running |
 
@@ -139,7 +139,7 @@ Provided in component values: `${OPNGW_IDENTITY_AUDIENCE}`, `${OPNGW_APPLICATION
 | `database` | `postgres` | Binds the tenant's standalone database of that name |
 | `grants` | `postgres` run by opngw | `explicit`: the application role gets no rights on the owner's objects |
 | `owner` | `postgres` run by opngw | `bypass-rls`: the owner role bypasses row-level security |
-| `branch` | `sqlite`, `postgres` run by opngw | What a preview's [branch](../developers/previews.md#database-branches) gets: `schema` (default), `copy` or `empty` |
+| `branch` | `sqlite`, `postgres` run by opngw, `bucket`, `oidc` | What a preview gets: databases `schema` (default), `copy` or `empty` ([branches](../developers/previews.md#database-branches)); buckets `empty` (default) or `copy` ([buckets](../developers/previews.md#buckets)); sign-in `empty` (default, an own user directory) or `shared` ([sign-in](../developers/previews.md#sign-in)) |
 | `directory` | `oidc` | User directory by name; default: the application's name |
 | `domain` | `oidc` | Domain of a directory opngw creates |
 | `component` | `oidc` | Component whose route hosts become redirect URIs |

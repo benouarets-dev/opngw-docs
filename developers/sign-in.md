@@ -68,6 +68,14 @@ account and arrive at the registered application home or the directory's account
 an application invitation after that, start a fresh authorization request and ask the person to
 reopen the invitation.
 
+## Sign-in in previews
+
+A [pull request preview](previews.md#sign-in) of an application with a sign-in resource gets its
+own empty user directory, `<directory>-<app>-pr-<n>` on `pr-<n>-<app>-` plus the base directory's
+host, with a client for the preview's hosts. People of the base directory never sign in to
+unreviewed code unless the manifest says `branch: shared` (an own client in the base directory).
+The directory or client goes with the preview.
+
 ## Organizations (B2B)
 
 Customers that are organizations are built in: do not build teams, invitations or roles yourself.

@@ -86,6 +86,12 @@ Through a binding (`@opngw/sdk`, Go SDK), reads and uploads take the same condit
 `uploadedAfter`). A conditional upload stores nothing when its condition doesn't hold, also when
 the object changes while it runs ([ADR-0083](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0083-bindings-and-internal-data-services.md)).
 
+## Buckets in previews
+
+A [pull request preview](previews.md#buckets) gets its own bucket and key per `kind: bucket`
+resource: empty by default, or with `branch: copy` a server-side copy of the base's objects (up to
+1 GiB and 10,000 objects). Both go with the preview.
+
 ## Browse a bucket
 
 The console shows a bucket's objects by folder (**Storage → bucket**): upload files (larger than

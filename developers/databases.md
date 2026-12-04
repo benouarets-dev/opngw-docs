@@ -54,7 +54,8 @@ Create an application with PostgreSQL or without a database through the API with
 
 > [!NOTE]
 > [Pull request previews](previews.md#database-branches) get a branch of each database: by default
-> its schema and migration history, with `branch: copy` every row.
+> its schema and migration history, with `branch: copy` every row. KV namespaces and queues of a
+> preview are its own and start empty; all of them go with the preview.
 
 ## SQLite
 

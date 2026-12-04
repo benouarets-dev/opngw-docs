@@ -1,9 +1,9 @@
 ---
 title: Previews
-description: One environment per pull request, with its own hosts and database branches, deployed from the pull request and removed when it closes.
+description: One environment per pull request, with its own hosts, database branches, buckets and user directory, deployed from the pull request and removed when it closes.
 updated: 2026-12-04
 audience: developers
-tags: [previews, pull-requests, environments, database-branches]
+tags: [previews, pull-requests, environments, database-branches, buckets, sign-in]
 ---
 
 A preview environment runs an application once per pull request, so reviewers can try a change
@@ -40,13 +40,12 @@ the connected branch gets its own environment `<name>-pr-<number>`, e.g. `previe
   secrets and variables. Generated secrets are its own.
 - **Databases:** every SQLite database and PostgreSQL instance of the preview is a
   [branch](#database-branches) of the base environment's.
-- **Closed or merged:** the preview goes, with its containers, routes, secrets, variables and
-  database branches.
+- **Buckets and sign-in:** the preview gets [its own buckets](#buckets) (empty, or a copy) and
+  [its own user directory](#sign-in) (or its own client of the base's).
+- **Everything else** is the preview's own and starts empty: [other resources](#other-resources).
+- **Closed or merged:** the preview goes, with its containers, routes, secrets, variables,
+  database branches, buckets, user directory and volumes.
 - **Forks:** pull requests from forks are never deployed; their code would run with your secrets.
-
-> [!NOTE]
-> Applications with buckets or sign-in resources get no previews yet: those would be created per
-> pull request and outlive it.
 
 ## Database branches
 
@@ -97,6 +96,76 @@ resources:
 Resources bound by reference (`database: <name>`) and external resources are not branched; a
 preview uses them like its base does.
 
+## Buckets
+
+Each `kind: bucket` resource of a preview is a bucket of its own, `<app>-<preview>-<resource>`,
+with its own access key that reaches only it
+([ADR-0120 addendum](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0120-database-branches-for-previews.md#addendum-buckets-sign-in-and-every-other-resource-in-previews-runner-volumes-2026-12-04)).
+The preview's bindings and `${files-bucket}`, `${files-access-key-id}`, `files-secret-access-key`
+name it; the base's key never reaches the preview.
+
+```yaml title="opngw.yaml"
+resources:
+  uploads: { kind: bucket }               # branch: empty (the default)
+  catalog: { kind: bucket, branch: copy } # the base's objects, copied
+```
+
+| `branch` | The preview's bucket gets |
+| --- | --- |
+| `empty` (default) | nothing; the release step may seed it |
+| `copy` | the base bucket's current objects with their content type and metadata, copied on the storage node before the release step |
+
+- Uploads are often more personal than rows (avatars, documents, invoices), so a bucket starts
+  empty unless you ask for a copy. There is no `schema` for buckets.
+- A `copy` takes the objects listed when the preview first deploys, one by one: an object changed
+  meanwhile arrives in its newer version. Earlier versions, delete markers and the base's
+  versioning and lifecycle settings are not copied.
+- **Limit:** a `copy` takes at most 1 GiB and 10,000 objects; a larger base fails the deployment
+  with its size. Use `empty` and seed the preview instead.
+- **Removal:** the bucket, its objects and its key go with the preview.
+
+## Sign-in
+
+A sign-in resource (`kind: oidc`) in a preview never hands people's accounts of the base's user
+directory to code nobody has reviewed:
+
+```yaml title="opngw.yaml"
+resources:
+  auth: { kind: oidc, directory: Shop, domain: id.example.com } # branch: empty (the default)
+```
+
+| `branch` | The preview gets |
+| --- | --- |
+| `empty` (default) | its own empty user directory `<directory>-<app>-pr-<n>` on `pr-<n>-<app>-id.example.com`, with a client whose redirect URIs are the preview's hosts |
+| `shared` | its own client in the base's directory, redirecting only to the preview's hosts: your real accounts sign in to the preview |
+
+- The preview's directory takes sign-up, passwords and the MFA policy from the base's directory,
+  but no people, groups, organizations, identity providers or SCIM. Its domain is verified when
+  the base directory's is; the wildcard record of the previews (`*.example.com`) serves it. Invite
+  testers there, or turn sign-up on.
+- `shared` is for internal applications whose testers sign in with company accounts. Anyone
+  signed in to the base directory who opens the preview link is signed in to the preview, and the
+  preview's code receives their tokens: choose it only when you trust every pull request's author.
+- There is no `copy`: copying people would copy their passwords, passkeys and second factors.
+- **Removal:** the preview's directory with everything in it, or its client, goes with the
+  preview; the base's directory and clients are never touched.
+
+## Other resources
+
+| Resource | In a preview | When the preview goes |
+| --- | --- | --- |
+| `kv`, `queue` | its own, empty | deleted |
+| `durable_object` | its own storage on the runner, empty (object ids depend on the environment, so a copy would not match) | its objects, records and backups are deleted |
+| `workflow` | its own instances | its instances are deleted |
+| cron triggers | run as written, against the preview's own resources | their run records go |
+| email (`triggers.email`) | mail arrives only through a routing rule that names the preview | rules naming it stay and reject mail |
+| `service` | reaches the other application like the base does | — |
+| external, `database: <name>` | shared with the base | — |
+
+Volumes of the preview's components and its PostgreSQL instance are removed from the runner once
+the preview is gone (a PostgreSQL volume after its backups are deleted); runners need agent 0.1.6
+for that.
+
 ## See and remove previews
 
 The application's **Environments** tab lists every environment and open preview with its branch
@@ -108,10 +177,12 @@ or pull request, its addresses and its newest deployment; a preview can be remov
 | `PUT /api/v1/tenants/{tenant}/applications/{id}/previews/{number}` | open or update a preview without a pull request: `{"branch", "base"?, "title"?, "images"?}`, deployed with the stored manifest (`config:deploy`) |
 | `DELETE /api/v1/tenants/{tenant}/applications/{id}/previews/{number}` | remove a preview (`config:deploy`) |
 
-A preview's entry in the environments list carries its `databases`: `resource`, `kind`, `mode`,
-`status` (`pending`, `copying`, `ready`, `failed`, `removing`), `source_environment`,
-`created_at`, `branched_at` (when its data was taken), `message` and, for PostgreSQL, the dump's
-`bytes` — "branched from production at 14:02".
+A preview's entry in the environments list carries its `databases` (SQLite and PostgreSQL) and
+its `resources` (buckets and sign-in): `resource`, `kind`, `mode`, `status` (`pending`,
+`copying`, `ready`, `failed`, `removing`), `source_environment`, `created_at`, `branched_at`
+(when its data was taken), `message`, `bytes` (the PostgreSQL dump, or the bytes a bucket copy
+copied) and `target` (the preview's bucket, user directory or client) — "branched from
+production at 14:02".
 
 Audit actions: `application.preview.set`, `application.preview.remove`,
 `application.database.branch`, `application.database.unbranch`.
