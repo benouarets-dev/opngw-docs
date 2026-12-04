@@ -106,4 +106,4 @@ opngw logs --follow --since 1h
   [Publish an API](../developers/apis/publish.md).
 - Verify the signed identity header in your application: [Identity header](../developers/identity-header.md).
 - Add a database or a bucket: [Bindings](../developers/bindings.md).
-- See every binding in one application, with the code behind each: the [opngw tour](../demo/index.md).
+- See real applications on opngw with the code behind them: the [demos](../demos/index.md).
