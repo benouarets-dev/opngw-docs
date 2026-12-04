@@ -181,6 +181,18 @@ resources:
   jobs: { kind: queue }
 ```
 
+## Workflows
+
+A `kind: workflow` resource starts and steers instances of a workflow component of the same
+manifest from code, through the SDK's bindings RPC: see
+[Starting workflows from code](applications/workflows.md#starting-workflows-from-code)
+([ADR-0091](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0091-durable-objects-and-workflows-from-code.md)).
+
+```yaml
+resources:
+  checkout-flow: { kind: workflow, workflow: checkout }
+```
+
 ## Sign-in through a user directory
 
 A resource of `kind: oidc` signs people in through a user directory of the tenant

@@ -3,7 +3,7 @@ title: Cron and workflows
 description: Cron triggers and durable workflows that run on demand, the calls opngw makes to a component, retries, sleeps and events.
 updated: 2026-12-04
 audience: developers
-tags: [applications, workflows, cron, scale-to-zero]
+tags: [applications, workflows, cron, scale-to-zero, bindings]
 ---
 
 opngw runs scheduled and long-running work without a process that waits for it, like Cron
@@ -184,16 +184,60 @@ Below `/api/v1/tenants/{tenant}/applications/{id}/environments/{environment}/wor
 
 | Endpoint | Purpose |
 | --- | --- |
-| `POST …/instances` | `{"params": …}` → `201` with the instance; only with `workflow.api: true` (`409 api_disabled` otherwise) |
+| `POST …/instances` | `{"id"?, "params": …}` → `201` with the instance; only with `workflow.api: true` (`409 api_disabled` otherwise); a taken `id` is `409 instance_exists` |
 | `GET …/instances?status=&offset=&limit=` | Instances, newest first |
-| `GET …/instances/{instance}` | One instance with its steps |
+| `GET …/instances/{instance}` | One instance with its steps; `{instance}` is its UUID or its id |
 | `POST …/instances/{instance}/events` | `{"type", "payload"}` → `202`; a step waiting for the type continues |
 | `POST …/instances/{instance}/terminate` | Ends an instance that has not ended |
+| `POST …/instances/{instance}/pause` | The engine stops calling it; a call in flight finishes first |
+| `POST …/instances/{instance}/resume` | Goes on; a sleep or retry whose time has passed runs at once |
+| `POST …/instances/{instance}/restart` | Runs it again from its first step with its params, also after it ended (`409 busy` while a call holds it) |
 
-Reading needs `config:read`, the rest `config:deploy`; starting and terminating are audited
-(`application.workflow.create`, `application.workflow.terminate`). Statuses: `queued`,
-`running`, `sleeping`, `waiting`, `retrying`, `complete`, `errored`, `terminated`. Finished
-instances are kept for 30 days.
+Reading needs `config:read`, the rest `config:deploy`; starting, terminating, pausing, resuming
+and restarting are audited (`application.workflow.create`, `…terminate`, `…pause`, `…resume`,
+`…restart`). An instance has the engine's UUID (`id`) and the id it was started with (`name`; its
+UUID when none was given). `status` is the engine's: `queued`, `running`, `sleeping`, `waiting`,
+`retrying`, `complete`, `errored`, `terminated`; `state` is the same in Cloudflare's words, as the
+bindings report it (below), and `paused_at` is set while it is paused. Finished instances are kept
+for 30 days.
+
+### Starting workflows from code
+
+A `kind: workflow` resource binds a workflow of the same manifest, like a Workflows binding on
+Cloudflare
+([ADR-0091](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0091-durable-objects-and-workflows-from-code.md)):
+
+```yaml
+resources:
+  checkout-flow: { kind: workflow, workflow: checkout }   # checkout is a kind: workflow component
+```
+
+The binding counts as the workflow's trigger (no `workflow.api` needed) and works in containers
+and isolates through [`@opngw/sdk`](../sdk.md) and the Go SDK:
+
+```ts
+import { env, workflow } from "@opngw/sdk"
+
+const flow = workflow("checkout-flow")             // isolates: env["checkout-flow"]
+const instance = await flow.create({ id: `order-${order.id}`, params: { order: order.id } })
+const { status, output, error } = await instance.status()
+await instance.sendEvent({ type: "approved", payload: { by: "ann" } })
+await (await flow.get(`order-${order.id}`)).pause() // resume(), terminate(), restart()
+```
+
+- **Ids** are 1–100 characters of `A–Z`, `a–z`, `0–9`, `_` and `-`, not starting with `-`, unique
+  per workflow and environment (`InstanceExistsError` for a taken one); without one the instance
+  gets a UUID. `createBatch` takes up to 100 and returns the existing instance for a taken id.
+  The workflow sees the id as `event.instanceId`.
+- **Statuses** are Cloudflare's: `queued`, `running` (also while a step is retried), `waiting`
+  (sleeping or waiting for an event), `paused`, `waitingForPause` (paused while a call is in
+  flight), `complete` (with `output`), `errored` (with `error.message`), `terminated`.
+- `get(id)` of a missing instance throws `InstanceNotFoundError`; pausing or resuming an instance
+  that ended throws `InstanceFinishedError`; restarting while a call holds it throws
+  `InstanceBusyError`.
+- The calls go through the runner's bindings proxy and the gateways to the control plane, with a
+  credential of the environment that no component sees; starting instances from code is not
+  audited per call.
 
 Fires of cron triggers: `GET /api/v1/tenants/{tenant}/applications/{id}/triggers?offset=&limit=`
 (the 100 newest per trigger, with status, duration, the component's HTTP status and errors).
