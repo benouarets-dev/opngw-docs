@@ -193,6 +193,18 @@ resources:
   checkout-flow: { kind: workflow, workflow: checkout }
 ```
 
+## Durable Objects
+
+A `kind: durable_object` resource is a namespace of a class an isolate component exports. It is
+workerd's own binding in the environment's isolates, not one of the bindings proxy: see
+[Durable Objects](durable-objects.md)
+([ADR-0091](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0091-durable-objects-and-workflows-from-code.md)).
+
+```yaml
+resources:
+  rooms: { kind: durable_object, class_name: ChatRoom, component: chat }
+```
+
 ## Sign-in through a user directory
 
 A resource of `kind: oidc` signs people in through a user directory of the tenant

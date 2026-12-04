@@ -33,6 +33,8 @@ items:
         href: kv.md
       - name: Queues
         href: queues.md
+      - name: Durable Objects
+        href: durable-objects.md
       - name: SDK and Strata
         href: sdk.md
   - name: APIs and identity

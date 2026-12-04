@@ -1,0 +1,111 @@
+---
+title: Durable Objects
+description: Stateful actors with their own SQLite storage, alarms and hibernating WebSockets, run in your application's isolates like Cloudflare Durable Objects.
+updated: 2026-12-04
+audience: developers
+tags: [durable-objects, isolates, bindings, data]
+---
+
+A Durable Object is a class whose instances each have an id, run once at a time and keep their
+own strongly consistent storage, like Cloudflare Durable Objects
+([ADR-0091](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0091-durable-objects-and-workflows-from-code.md)).
+Use them for chat rooms, collaborative documents, rate limiters, counters and checkouts. opngw
+runs them in workerd, the runtime of [isolate components](applications/components.md#isolates): code
+written for Cloudflare runs unchanged.
+
+## Declare a namespace
+
+A `kind: durable_object` resource names a class that an isolate component exports:
+
+```yaml title="opngw.yaml"
+resources:
+  rooms:
+    kind: durable_object
+    class_name: ChatRoom     # exported by the component's main module
+    component: chat          # a kind: isolate component of this manifest
+components:
+  chat:
+    kind: isolate
+    build: { context: ., dockerfile: Dockerfile.worker }
+    isolate: { main: index.js, compatibility_date: 2026-11-01 }
+    routes:
+      - { host: chat.example.com, access: public }
+```
+
+- `class_name` is a JavaScript class name; each class of a component has at most one namespace.
+- Every isolate component of the environment gets `env.rooms`; workflow components do not (they
+  run on demand). Containers see the binding in `OPNGW_BINDINGS` but cannot use it: reach the
+  objects through a route of the environment's isolates or a
+  [service binding](bindings.md#services).
+- Namespaces are SQLite-backed (Cloudflare's `new_sqlite_classes`); the key-value storage API
+  works on the same database.
+
+## Write the class
+
+```js title="index.js"
+import { DurableObject } from "cloudflare:workers"   // or "@opngw/sdk/workers"
+
+export class ChatRoom extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env)
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS messages (at INTEGER, text TEXT)")
+  }
+
+  async post(text) {                       // called through RPC: await stub.post("hi")
+    this.ctx.storage.sql.exec("INSERT INTO messages VALUES (?, ?)", Date.now(), text)
+    await this.ctx.storage.setAlarm(Date.now() + 60_000)
+    for (const ws of this.ctx.getWebSockets()) ws.send(text)
+  }
+
+  async fetch(request) {                   // WebSockets that hibernate
+    const [client, server] = Object.values(new WebSocketPair())
+    this.ctx.acceptWebSocket(server)
+    return new Response(null, { status: 101, webSocket: client })
+  }
+
+  async webSocketMessage(ws, message) { await this.post(String(message)) }
+
+  async alarm() {
+    this.ctx.storage.sql.exec("DELETE FROM messages WHERE at < ?", Date.now() - 86_400_000)
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const room = env.rooms.getByName(new URL(request.url).searchParams.get("room") ?? "lobby")
+    if (request.headers.get("upgrade") === "websocket") return room.fetch(request)
+    await room.post(await request.text())
+    return new Response("sent")
+  },
+}
+```
+
+- `env.rooms` has `idFromName`, `newUniqueId`, `idFromString`, `get` and `getByName`; stubs
+  have `fetch()` and the class's methods as RPC calls.
+- `@opngw/sdk` types the namespace (`DurableObjectNamespace<ChatRoom>`, `DurableObjectStub`) for
+  code that does not use `@cloudflare/workers-types`; see the [SDK](sdk.md).
+
+## How it runs
+
+- **One place per environment.** An environment with Durable Objects runs its isolates in a
+  workerd process of its own on one runner. workerd keeps one instance per object id, and the
+  environment stays on the runner that holds its objects: a later deployment goes there, and is
+  refused with `409 object_storage_unavailable` if that runner was removed.
+- **Storage** is one SQLite file per object on the runner's disk (the `objects` volume). A write
+  is committed before the object's answer leaves it.
+- **Deployments restart the objects.** A new version of the environment's isolates stops the old
+  process before the new one starts; requests in that moment fail and WebSockets close, so
+  clients reconnect (as after a deployment on Cloudflare). Deployments of other applications do
+  not touch them.
+- **Eviction and hibernation:** an object leaves memory 10 s after its last request (70 s after
+  its last client disconnected) and comes back from its storage on the next one. With
+  `ctx.acceptWebSocket()` the object leaves memory while its clients stay connected.
+- **Alarms** fire at their time, also while the environment sleeps
+  ([scale to zero](applications/environments.md#scale-to-zero)); a failing `alarm()` is retried
+  with growing delays.
+- **Limits:** at most 16 resources per manifest; an environment's objects share the hosting
+  component's memory (`resources.memory`) and CPU; there is no limit per object.
+
+> [!NOTE]
+> Objects live on one runner's disk. Backups of objects to the storage nodes, and a restore onto
+> another runner, are the next step; until then back up the runner's `objects` volume.
