@@ -13,6 +13,8 @@ items:
         href: applications/secrets-and-settings.md
       - name: Deployments
         href: applications/deployments.md
+      - name: Cron and workflows
+        href: applications/workflows.md
       - name: GitHub
         href: github.md
       - name: Previews

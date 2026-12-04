@@ -17,7 +17,7 @@ replica on a runner node.
 | `api` | A container that serves an API | Yes; may name an [OpenAPI document](#openapi-and-request-validation) |
 | `application` | A container that serves a web application | Yes |
 | `worker` | A container that runs continuously: a queue consumer, or an internal TCP service | No |
-| `workflow` | A job started by schedules, events or the API | No (not run yet) |
+| `workflow` | Durable steps, called by the engine only while it has work ([Cron and workflows](workflows.md)) | No |
 | `isolate` | A Workers-style JavaScript or WebAssembly module in workerd | Yes |
 
 ## Fields
@@ -30,7 +30,7 @@ replica on a runner node.
 | `image` | instead of `build` | instead of `build` | no preset with an image |
 | `start` | optional | optional | replaces the start command of the image or preset |
 | `release` | `command`, `timeout` | – | runs once per rollout before new instances start (migrations); default 10m, at most 1h |
-| `port` | required unless the preset has one | – | 1–65535 |
+| `port` | required unless the preset has one | required to deploy (or `isolate`) | 1–65535; the engine calls a workflow on it |
 | `protocol` | `http`, `http2`, `grpc`, `tcp` | – | for calls by internal name; `tcp` is never routed and has no HTTP check |
 | `replicas` | 1–100, default 1 | – | |
 | `resources` | `cpu`, `memory` | same | `"500m"`, `"0.5"`; `"512Mi"`, `"2Gi"` |
@@ -41,8 +41,10 @@ replica on a runner node.
 | `routes` | `host`, `prefix`, `access`, `rate_limits`, `timeout`, `retries`, `cors`, `max_body`, `websocket` | – | see [Routes](#routes) |
 | `openapi` | `kind: api` only | – | see [OpenAPI](#openapi-and-request-validation) |
 | `scale_to_zero` | `true` / `false` | – | see [Scale to zero](environments.md#scale-to-zero) |
-| `workflow` | – | `entry`, `schedules`, `events`, `api`, `retries`, `timeout` | at least one trigger |
-| `isolate` | – | – | `kind: isolate` only: `main`, `compatibility_date`, `compatibility_flags` |
+| `workflow` | – | `api`, `retries`, `timeout` (`schedules`, `entry`, `events` from before still parse) | a trigger: `triggers.cron` or `api: true` |
+| `triggers` | `cron`: up to 8 expressions | same | see [Cron and workflows](workflows.md) |
+| `callers` | applications that may bind it as a service | – | default: every application of the tenant; see [Bindings](../bindings.md#services) |
+| `isolate` | – | optional | `kind: isolate` (or a workflow run in workerd): `main`, `compatibility_date`, `compatibility_flags` |
 
 Without `resources` a container gets 1 GiB of memory and one CPU core.
 

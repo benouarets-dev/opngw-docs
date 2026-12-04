@@ -13,8 +13,8 @@ describes format version 1. Background:
 [ADR-0052](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0052-application-manifest.md).
 
 > [!NOTE]
-> Application hosting is in active development. Workflow triggers and pull request previews are
-> accepted in the manifest but not run yet; see [Previews](../previews.md).
+> Application hosting is in active development. Cron triggers and workflows run on demand; see
+> [Cron and workflows](workflows.md).
 
 ## A monorepo example
 
@@ -54,14 +54,14 @@ components:
         rate_limits:
           - { key: ip, requests: 100, window_seconds: 60 }
   nightly:
-    kind: workflow
-    preset: python
+    kind: workflow              # runs only while the workflow engine has work for it
     build:
       context: workflows
+      dockerfile: Dockerfile
+    port: 8080                  # the engine calls it here (or isolate: …)
+    triggers:
+      cron: ["0 3 * * *"]       # five fields, UTC; each fire starts an instance
     workflow:
-      entry: nightly.py
-      schedules: ["0 3 * * *"]  # five fields, UTC
-      events: [orders.created]
       api: true                 # can be started through the management API
       retries: 2
       timeout: 30m

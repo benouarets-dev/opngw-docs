@@ -76,8 +76,10 @@ environments:
   `scale_to_zero: false` keeps it running. PostgreSQL instances, buckets and SQLite databases
   never sleep.
 - All sleeping components of the environment stop and start together, so they can keep calling
-  each other by name. A component with an in-process scheduler or a queue consumer should keep
-  `scale_to_zero: false`: nothing runs in a sleeping container.
+  each other by name. Use [cron triggers](workflows.md) instead of an in-process scheduler: a
+  fire wakes the environment, which sleeps again 30 seconds after its calls end unless a request
+  arrives. A queue consumer should keep `scale_to_zero: false`: nothing runs in a sleeping
+  container.
 - A container starts fresh after a sleep: files written inside it (outside volumes) and its
   earlier logs are gone, as after a deployment. Deploying always starts every component.
 - An isolate stays loaded while it sleeps (it only gets no requests), so it wakes in

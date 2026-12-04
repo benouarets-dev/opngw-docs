@@ -164,7 +164,7 @@ Secrets need `config:write`, deployments `config:deploy`. Audit actions:
 
 | Error | Meaning |
 | --- | --- |
-| `422 invalid_deployment` | One problem per line: unpinned or missing images, unknown environment, workflows |
+| `422 invalid_deployment` | One problem per line: unpinned or missing images, unknown environment, a workflow without a port |
 | `422 missing_inputs` | One missing secret or variable per line |
 | `409 no_runner` | No approved runner can take the environment |
 | `409 no_isolate_runner` | The environment has isolates but no runner supports them |
@@ -172,5 +172,4 @@ Secrets need `config:write`, deployments `config:deploy`. Audit actions:
 ## Limits
 
 - One runner per application environment; all replicas run there.
-- Workflow components cannot be deployed yet.
 - A route whose host and prefix the tenant configuration already routes is left out.

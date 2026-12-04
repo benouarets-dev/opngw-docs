@@ -1,0 +1,138 @@
+---
+title: Cron and workflows
+description: Cron triggers and durable workflows that run on demand, the calls opngw makes to a component, retries, sleeps and events.
+updated: 2026-12-04
+audience: developers
+tags: [applications, workflows, cron, scale-to-zero]
+---
+
+opngw runs scheduled and long-running work without a process that waits for it, like Cron
+Triggers and Workflows on Cloudflare
+([ADR-0087](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0087-workflows-cron-and-service-bindings.md)):
+
+- A **cron trigger** calls a component at its schedule. An environment that
+  [scales to zero](environments.md#scale-to-zero) wakes for the call and sleeps again shortly
+  after it.
+- A **workflow** is a `kind: workflow` component. The control plane keeps every step's output,
+  retry, sleep and event, and calls the component only while it has work. Between calls nothing
+  of it runs.
+
+> [!NOTE]
+> Runners need the agent release with the `Invocations` stream. The SDK helpers that answer the
+> calls (`scheduled`, workflows) are not released yet; until then, answer the calls below
+> yourself.
+
+## Cron triggers
+
+```yaml
+components:
+  api:
+    kind: api
+    port: 8080
+    triggers:
+      cron: ["*/15 * * * *", "0 3 * * *"]   # five fields, UTC
+```
+
+- Up to 8 expressions per component with an HTTP port (`api`, `application`, `worker` with a
+  port, `isolate`, `workflow`). Fields: minute, hour, day of month, month, day of week, with `*`,
+  numbers, lists, ranges and steps; day of week 0 and 7 are Sunday; when both day fields are set,
+  either matches. One minute is the finest schedule.
+- Every fire runs once, even with several control planes. A fire missed while the control plane
+  was down runs only if it is less than 5 minutes late.
+- A failed fire is not retried; the next fire is the next attempt. A fire may take up to
+  15 minutes (a workflow's own `timeout`).
+- On a `kind: workflow` component a fire starts a workflow instance with the params
+  `{"cron", "scheduled_time"}`. `workflow.schedules` is the old name of `triggers.cron`.
+
+## Workflows
+
+```yaml
+components:
+  checkout:
+    kind: workflow
+    build: { context: ., dockerfile: Dockerfile }
+    port: 8080                       # or isolate: { main: index.js, compatibility_date: 2026-11-01 }
+    workflow:
+      api: true                      # instances may be started through the API
+      retries: 3                     # default retry limit of a step (0–10)
+      timeout: 10m                   # longest call
+```
+
+- A workflow has no routes and no replicas. Deployments build and start it once to prove the
+  version starts; afterwards the runner runs it only while it has work, and 30 seconds longer so
+  the next step finds it running.
+- With `isolate:` settings the workflow runs in workerd and starts in milliseconds; a container
+  workflow costs a cold start per burst of work.
+
+### Instances
+
+Below `/api/v1/tenants/{tenant}/applications/{id}/environments/{environment}/workflows/{workflow}`:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST …/instances` | `{"params": …}` → `201` with the instance; only with `workflow.api: true` (`409 api_disabled` otherwise) |
+| `GET …/instances?status=&offset=&limit=` | Instances, newest first |
+| `GET …/instances/{instance}` | One instance with its steps |
+| `POST …/instances/{instance}/events` | `{"type", "payload"}` → `202`; a step waiting for the type continues |
+| `POST …/instances/{instance}/terminate` | Ends an instance that has not ended |
+
+Reading needs `config:read`, the rest `config:deploy`; starting and terminating are audited
+(`application.workflow.create`, `application.workflow.terminate`). Statuses: `queued`,
+`running`, `sleeping`, `waiting`, `retrying`, `complete`, `errored`, `terminated`. Finished
+instances are kept for 30 days.
+
+Fires of cron triggers: `GET /api/v1/tenants/{tenant}/applications/{id}/triggers?offset=&limit=`
+(the 100 newest per trigger, with status, duration, the component's HTTP status and errors).
+
+### Retries, sleeps and events
+
+- A step that throws is retried up to its limit (the step's own, else `workflow.retries`) after a
+  delay (default 10 s) that grows `constant`, `linear` or `exponential` (default), at most
+  1 hour. After the limit the step throws in the workflow, which may catch it.
+- A call that fails (timeout, no answer, a status other than 200, an answer that does not parse)
+  is retried the same way; after `workflow.retries` the instance is `errored`.
+- A sleep (at most 365 days) or a wait for an event (default timeout 24 hours) costs nothing: the
+  component is not called until it ends. A wait that times out throws `timeout`.
+- Limits: params, outputs and payloads 1 MiB each, 1024 steps per instance, step names up to 256
+  characters, 8 calls per environment at once.
+
+## The calls opngw makes
+
+The runner sends `POST` with JSON to the component's own port (or the isolate's socket), never
+through a route, with `authorization: Bearer $OPNGW_INVOCATION_TOKEN`. Compare the token in
+constant time and answer `401` otherwise; requests through public routes never carry it.
+
+**`POST /.opngw/v1/scheduled`** with `{"cron": "0 3 * * *", "scheduled_time": 1796356800000}`:
+answer any 2xx when done. In an isolate this calls the module's
+`scheduled(controller, env, ctx)` as on Workers.
+
+**`POST /.opngw/v1/workflow`**: run the workflow from the start, replaying what is recorded.
+
+```json
+{"version": 1, "workflow": "checkout",
+ "instance": {"id": "…", "params": {"order": 7}, "created_at": "2026-12-04T10:00:00.000Z"},
+ "steps": {"reserve": {"output": {"id": 1}}, "pay": {"attempts": 1}}}
+```
+
+- A step with `output` is done: return the output without running it again.
+- A step with only `attempts` failed before and runs again; one with `error` threw for the last
+  time: throw it.
+- Run new steps until the first one that sleeps, waits or throws, then answer `200` with the
+  steps finished in this call and what comes next:
+
+```json
+{"steps": [{"name": "pay", "output": "paid"}],
+ "next": {"kind": "wait", "name": "approval", "event": "approved", "timeout_ms": 86400000}}
+```
+
+| `next.kind` | Fields | Means |
+| --- | --- | --- |
+| `continue` | – | Call again at once |
+| `sleep` | `name`, `until` (RFC 3339) | `step.sleep` / `sleepUntil` |
+| `wait` | `name`, `event`, `timeout_ms` | `step.waitForEvent` |
+| `retry` | `name`, `error`, `retries: {limit, delay_ms, backoff}` | The step threw |
+| `complete` | `output` | The workflow returned |
+| `fail` | `error` | It threw a non-retryable error |
+
+In an isolate the call goes to the module's `workflow(body, env, ctx)` export, which returns this
+answer.

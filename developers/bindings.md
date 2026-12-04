@@ -141,6 +141,33 @@ transactions. A client that prepares named statements keeps its server connectio
 session; with pgx use `default_query_exec_mode=exec` or `cache_describe` to get pooling. A bound
 database cannot be deleted.
 
+## Services
+
+A component of another application of the same tenant, reached without a public route
+([ADR-0087](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0087-workflows-cron-and-service-bindings.md)):
+
+```yaml
+resources:
+  payments:
+    kind: service
+    application: billing      # an application of this tenant
+    component: api            # its component with an HTTP port (or an isolate)
+    environment: production   # optional; default: the caller's environment name
+```
+
+- Call `http://payments/…` from the environment's network, or the bindings RPC
+  `/v1/service/payments/…` (`env.payments.fetch(request)` in the SDK is not released yet);
+  `${payments-url}` is `http://payments`.
+- The request goes through the bindings proxy and the gateways' mutual-TLS listener to a ready
+  instance of the target, never through a public route. The target sees `host: api` and
+  `x-opngw-caller: <application id>/<environment>` (set by opngw; a caller cannot forge it).
+- Bindings never cross tenants. The target may limit its callers with
+  `components.api.callers: [shop]`; a deployment of an application not in the list is refused
+  with `422 cannot_prepare`, as is a binding to an unknown application, environment or
+  component.
+- A target that is not running (or sleeping) answers `503 unavailable`; waking a sleeping
+  target through a service binding comes later.
+
 ## Sign-in through a user directory
 
 A resource of `kind: oidc` signs people in through a user directory of the tenant
