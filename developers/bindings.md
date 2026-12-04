@@ -155,8 +155,9 @@ resources:
     environment: production   # optional; default: the caller's environment name
 ```
 
-- Call `http://payments/…` from the environment's network, or the bindings RPC
-  `/v1/service/payments/…` (`env.payments.fetch(request)` in the SDK is not released yet);
+- Call `http://payments/…` from the environment's network, or `env.payments.fetch(request)`
+  with the [SDK](sdk.md#service-bindings) (TypeScript, also in isolates) and
+  `env.Service("payments")` (Go), which use the bindings RPC `/v1/service/payments/…`;
   `${payments-url}` is `http://payments`.
 - The request goes through the bindings proxy and the gateways' mutual-TLS listener to a ready
   instance of the target, never through a public route. The target sees `host: api` and

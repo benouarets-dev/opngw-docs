@@ -3,7 +3,7 @@ title: SDK and Strata
 description: Use bindings from code with @opngw/sdk, and typed schemas, queries and migrations with the Strata ORM.
 updated: 2026-12-04
 audience: developers
-tags: [sdk, strata, orm, bindings, typescript]
+tags: [sdk, strata, orm, bindings, typescript, go, workflows]
 ---
 
 Two libraries make [bindings](bindings.md) pleasant to use from code. Both are released on their
@@ -11,12 +11,12 @@ own, independently of opngw:
 
 | Package | What it is | Repository |
 | --- | --- | --- |
-| `@opngw/sdk` | The client for an environment's bindings, modelled on the `env` of Cloudflare Workers: SQLite like D1, buckets like R2, PostgreSQL like Hyperdrive | [opngw-sdk](https://github.com/benouarets-dev/opngw-sdk) |
+| `@opngw/sdk` and the Go module `github.com/benouarets-dev/opngw-sdk` | The client for an environment's bindings, modelled on the `env` of Cloudflare Workers: SQLite like D1, buckets like R2, PostgreSQL like Hyperdrive, service bindings; handlers for cron triggers and durable workflows | [opngw-sdk](https://github.com/benouarets-dev/opngw-sdk) |
 | `@opngw/strata` | The opngw ORM: schema as TypeScript code, typed queries, relational queries and generated SQL migrations for SQLite and PostgreSQL | [opngw-strata](https://github.com/benouarets-dev/opngw-strata) |
 
 > [!NOTE]
-> Both packages are at version 0.1. TypeScript/JavaScript comes first; a Go SDK is planned, then
-> Python, Rust, .NET and Java. The repositories' READMEs are the full reference.
+> Both packages are at version 0.1. The SDK exists for TypeScript/JavaScript and Go; Python,
+> Rust, .NET and Java come later. The repositories' READMEs are the full reference.
 
 ## @opngw/sdk
 
@@ -69,6 +69,32 @@ const pool = new pg.Pool({ connectionString: (await env.db.info()).connectionStr
 - Without the module augmentation, use the typed accessors `sqlite("cache")`, `bucket("files")`
   and `postgres("db")`.
 
+### Service bindings
+
+A [`kind: service` binding](bindings.md#services) calls another application's component of the
+tenant without a public route, like a Workers service binding. Only the path and query of the
+URL count; method, headers and the streamed body are passed on and the target's answer comes
+back unchanged, error statuses included. Failures of the binding throw: `BindingNotFoundError`,
+`WrongKindError`, `UnavailableError` (no ready instance of the target within 30 seconds).
+
+```ts title="checkout.ts"
+const charge = await env.payments.fetch("http://payments/charges", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ order: 7, amount: 1999 }),
+})
+```
+
+In isolates `env.payments` comes from the runtime, as the other bindings do.
+
+### Cron triggers and workflows
+
+`handleOpngw`, `withOpngw` and `opngwMiddleware` answer the [calls opngw makes](applications/workflows.md#the-calls-opngw-makes)
+to a container: cron fires (`scheduled(controller, env, ctx)` as on Workers) and workflow calls
+(`WorkflowEntrypoint` classes with `step.do`, `step.sleep`, `step.sleepUntil` and
+`step.waitForEvent`, as in Cloudflare Workflows). They check `OPNGW_INVOCATION_TOKEN` in
+constant time. See [Cron and workflows](applications/workflows.md) for examples.
+
 ### Local development and tests
 
 The same binding names can point at local resources, so code runs unchanged outside opngw:
@@ -81,13 +107,47 @@ export const env = createEnv({
     cache: { kind: "sqlite", file: "./dev.db" },
     files: { kind: "bucket", memory: true },
     db: { kind: "postgres", connectionString: "postgres://app:app@localhost:5432/app" },
+    payments: { kind: "service", target: "http://localhost:8081" },
   },
 })
 ```
 
-`@opngw/sdk/testing` starts a mock of the bindings proxy for tests. The wire contract (bindings
+`@opngw/sdk/testing` starts a mock of the bindings proxy for tests and has `WorkflowTestEngine`
+for workflows. The wire contract (bindings
 RPC, version 1) is described in
 [ADR-0083](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0083-bindings-and-internal-data-services.md).
+
+## Go
+
+```sh
+go get github.com/benouarets-dev/opngw-sdk@latest
+```
+
+```go title="main.go"
+import opngw "github.com/benouarets-dev/opngw-sdk"
+
+env, err := opngw.FromEnv() // OPNGW_BINDINGS_URL, OPNGW_BINDINGS
+
+cache, err := env.SQLite("cache") // like D1
+res, err := cache.Prepare("select * from carts where id = ?").Bind(id).All(ctx)
+
+files, err := env.Bucket("files") // like R2
+obj, err := files.Get(ctx, "receipts/1.pdf", nil)
+
+db, err := env.Postgres("db") // like Hyperdrive
+conn, err := db.Open(ctx, "pgx", opngw.RoleApp)
+
+payments, err := env.Service("payments") // a service binding
+req, _ := http.NewRequestWithContext(ctx, "POST", "http://payments/charges", body)
+answer, err := payments.Do(req) // or payments.Client(), or as an http.RoundTripper
+
+// cron fires and workflows, every other request to the application
+http.ListenAndServe(":8080", &opngw.Invocations{Scheduled: cleanUp, Workflow: checkout, Next: app})
+```
+
+The module has no dependencies. Every call takes a context; errors are `*opngw.Error` and match
+their category with `errors.Is` (`opngw.ErrObjectNotFound`, `opngw.ErrUnavailable`, …). Go runs
+in containers; isolates run JavaScript, TypeScript and Wasm.
 
 ## Strata
 

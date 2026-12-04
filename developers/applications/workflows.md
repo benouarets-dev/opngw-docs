@@ -18,9 +18,9 @@ Triggers and Workflows on Cloudflare
   of it runs.
 
 > [!NOTE]
-> Runners need the agent release with the `Invocations` stream. The SDK helpers that answer the
-> calls (`scheduled`, workflows) are not released yet; until then, answer the calls below
-> yourself.
+> Runners need the agent release with the `Invocations` stream. The [SDK](../sdk.md) answers
+> the calls for you in TypeScript and Go; the protocol is under
+> [The calls opngw makes](#the-calls-opngw-makes) for other languages.
 
 ## Cron triggers
 
@@ -44,6 +44,51 @@ components:
 - On a `kind: workflow` component a fire starts a workflow instance with the params
   `{"cron", "scheduled_time"}`. `workflow.schedules` is the old name of `triggers.cron`.
 
+### Answering a fire
+
+In an isolate, export `scheduled` as on Workers; nothing else is needed:
+
+```ts title="index.ts"
+export default {
+  async fetch(request, env) {
+    return new Response("hello")
+  },
+  async scheduled(controller, env, ctx) {
+    await env.cache.prepare("delete from sessions where expires < ?").bind(controller.scheduledTime).run()
+  },
+}
+```
+
+In a container, let the SDK answer `/.opngw/v1/scheduled`: it checks the token and passes every
+other request on.
+
+```ts title="server.ts"
+import { env, handleOpngw, withOpngw, opngwMiddleware, type ScheduledController } from "@opngw/sdk"
+
+async function scheduled(controller: ScheduledController) {
+  await env.cache.prepare("delete from sessions where expires < ?").bind(controller.scheduledTime).run()
+}
+
+// Bun, Deno, Hono and other fetch-style servers (null: not a call from opngw)
+Bun.serve({ port: 8080, fetch: async (req) => (await handleOpngw(req, { scheduled })) ?? app.fetch(req) })
+// a Workers-style module ({ fetch, scheduled }) unchanged
+Bun.serve({ port: 8080, fetch: withOpngw(worker) })
+// node:http and Express
+app.use(opngwMiddleware({ scheduled }))
+```
+
+```go title="main.go"
+http.ListenAndServe(":8080", &opngw.Invocations{
+    Scheduled: func(ctx context.Context, c opngw.ScheduledController) error {
+        return cleanUp(ctx, c.ScheduledTime) // c.Cron is the expression
+    },
+    Next: app, // every other request
+})
+```
+
+The handler's error fails the fire (`500`); everything passed to `ctx.waitUntil` finishes before
+the answer.
+
 ## Workflows
 
 ```yaml
@@ -63,6 +108,75 @@ components:
   the next step finds it running.
 - With `isolate:` settings the workflow runs in workerd and starts in milliseconds; a container
   workflow costs a cold start per burst of work.
+
+### Writing a workflow
+
+The SDK's helpers follow Cloudflare Workflows. Every call runs `run` from the start: a finished
+step returns its recorded output without running again, so keep side effects and anything
+non-deterministic (time, random values) inside `step.do`.
+
+```ts title="checkout.ts"
+import { NonRetryableError, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "@opngw/sdk"
+
+export default class Checkout extends WorkflowEntrypoint<Env, { order: number }> {
+  async run(event: WorkflowEvent<{ order: number }>, step: WorkflowStep) {
+    const reservation = await step.do("reserve", () => reserve(event.payload.order))
+    await step.sleep("cool-off", "10 minutes")
+    const approval = await step.waitForEvent<{ by: string }>("approval", {
+      type: "approved",
+      timeout: "1 day",
+    })
+    return step.do("pay", { retries: { limit: 5, delay: "30 seconds", backoff: "exponential" } }, async () => {
+      if (!reservation.valid) throw new NonRetryableError("reservation expired")
+      return pay(reservation, approval.payload.by)
+    })
+  }
+}
+```
+
+- **Isolate:** a default-exported `WorkflowEntrypoint` class is all it takes (or
+  `export default { fetch, workflow: workflowHandler(Checkout) }`).
+- **Container:** `handleOpngw(request, { workflows: Checkout })`,
+  `opngwMiddleware({ workflows: Checkout })`, or several workflows by name:
+  `workflows: { checkout: Checkout, refund: Refund }`.
+- A step that throws is retried by opngw; after its limit it throws `WorkflowStepError` in
+  `run`, which may catch it. `NonRetryableError` skips the retries. An error out of `run` fails
+  the instance. `timeout` bounds one attempt of a step.
+- Step outputs, params and event payloads are JSON; a `Date` comes back as a string, also on the
+  first run.
+- `@opngw/sdk/testing` has `WorkflowTestEngine`, a local copy of the engine on a virtual clock:
+  sleeps pass at once, `instance.sendEvent(type, payload)` delivers events.
+
+In Go:
+
+```go title="main.go"
+checkout := opngw.WorkflowFunc(func(ctx context.Context, ev opngw.WorkflowEvent, step *opngw.Step) (any, error) {
+    var params struct{ Order int `json:"order"` }
+    if err := ev.Decode(&params); err != nil {
+        return nil, opngw.NonRetryable(err)
+    }
+    r, err := opngw.Do(step, "reserve", func(ctx context.Context) (Reservation, error) {
+        return reserve(ctx, params.Order)
+    })
+    if err != nil {
+        return nil, err // a *opngw.StepError once the retries are used up
+    }
+    if err := step.Sleep("cool-off", 10*time.Minute); err != nil {
+        return nil, err
+    }
+    approval, err := opngw.WaitForEvent[Approval](step, "approval", "approved", 24*time.Hour)
+    if err != nil {
+        return nil, err // errors.Is(err, opngw.ErrWaitTimeout) after a day
+    }
+    return opngw.Do(step, "pay", func(ctx context.Context) (string, error) {
+        return pay(ctx, r, approval.By)
+    }, opngw.WithRetries(5, 30*time.Second, opngw.BackoffExponential))
+})
+http.ListenAndServe(":8080", &opngw.Invocations{Workflow: checkout})
+```
+
+A Go step that waits ends its goroutine (deferred calls run); steps run in goroutines need
+`defer wg.Done()`.
 
 ### Instances
 
@@ -134,5 +248,7 @@ answer any 2xx when done. In an isolate this calls the module's
 | `complete` | `output` | The workflow returned |
 | `fail` | `error` | It threw a non-retryable error |
 
-In an isolate the call goes to the module's `workflow(body, env, ctx)` export, which returns this
-answer.
+In an isolate the call goes to the module's `workflow(body, env, ctx)` export (or the default
+export class's `workflow(body)` method), which returns this answer. The SDKs answer these calls
+with the same status codes as the isolate's entry module: `401 unauthorized`,
+`400 bad_request`, `413 too_large`, `501 no_handler`, `500 failed`.
