@@ -116,6 +116,13 @@ module Workers only.
 
 `site` (Workers Sites) is deprecated; serve the directory with `assets: { directory }`.
 
+<a id="python_worker"></a>
+
+### python_worker (error)
+
+`main` is a Python module: Python Workers do not run in opngw's isolates yet. Run the Python code
+as a container component with an `opngw.yaml`.
+
 <a id="node_compat_legacy"></a>
 
 ### node_compat_legacy (error)
