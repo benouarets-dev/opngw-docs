@@ -57,6 +57,8 @@ components:
   Storage**), so no data disappears with it.
 - S3 clients need path-style addressing. Writes beyond the tenant's quota fail with
   `403 QuotaExceeded`.
+- With the SDKs the bucket is `env.files` (TypeScript) or `env.Bucket("files")` (Go), shaped like
+  R2: no keys in your code, conditional reads and uploads like R2's `onlyIf` (see [SDKs](sdk.md)).
 
 ## SQLite
 

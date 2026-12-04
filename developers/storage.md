@@ -81,6 +81,11 @@ requests, copies), listings, batch deletes and presigned URLs. The platform rout
 to 5.5 GiB and five minutes to the response; SDKs switch to multipart uploads for large files on
 their own. Details and limits are in ADR-0060.
 
+Through a binding (`@opngw/sdk`, Go SDK), reads and uploads take the same conditions as R2's
+`onlyIf`: entity tags (`etagMatches`, `etagDoesNotMatch`) and upload dates (`uploadedBefore`,
+`uploadedAfter`). A conditional upload stores nothing when its condition doesn't hold, also when
+the object changes while it runs ([ADR-0083](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0083-bindings-and-internal-data-services.md)).
+
 ## Browse a bucket
 
 The console shows a bucket's objects by folder (**Storage → bucket**): upload files (larger than

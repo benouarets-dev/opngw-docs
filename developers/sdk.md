@@ -59,7 +59,11 @@ const pool = new pg.Pool({ connectionString: (await env.db.info()).connectionStr
 - **SQLite:** `prepare`, `bind`, `first`, `all`, `run`, `raw`, `batch` (one transaction) and
   `exec`. Every call is one transaction; use `batch()` for atomic writes.
 - **Buckets:** `get` (with ranges), `head`, `put` (strings, buffers, `Blob`, streams up to 5 GiB,
-  HTTP and custom metadata), `delete`, `list` (prefix, delimiter, cursor).
+  HTTP and custom metadata), `delete`, `list` (prefix, delimiter, cursor). `get` and `put` take
+  R2's `onlyIf` (`etagMatches`, `etagDoesNotMatch`, `uploadedBefore`, `uploadedAfter`, or
+  `Headers`): when a condition doesn't hold, `get` returns the object without a body and `put`
+  returns `null`, and nothing is stored. Dates count to the second. A missing object is `null`, a
+  missing binding throws `BindingNotFoundError`.
 - **PostgreSQL:** `info()` returns connection data for your own driver; `info("owner")` the owner
   role for migrations. Connections go through the pooling proxy, so avoid session state.
 - Without the module augmentation, use the typed accessors `sqlite("cache")`, `bucket("files")`
