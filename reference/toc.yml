@@ -7,6 +7,8 @@ items:
     href: tenant-configuration.md
   - name: CLI commands
     href: cli.md
+  - name: Wrangler configuration
+    href: wrangler.md
   - name: Management API
     items:
       - name: Overview
