@@ -118,7 +118,9 @@ Point these names at the server before you run the installer, so that certificat
 | `--update`, `--version`, `--channel` | – | Update an installation (see [Updates](updates.md)) |
 
 The runner pins PostgreSQL 16, 17 and 18 images by digest (`[hosting] postgres_images`); a version it
-cannot pull is not offered.
+cannot pull is not offered. `install.sh` also pins the release's `workerd` image for the runner's
+isolate hosts (`OPNGW_WORKERD_IMAGE` in `.env`; with `--build` it is built from the agent's
+repository); without it, isolate components do not run.
 
 ### Grow beyond one host
 

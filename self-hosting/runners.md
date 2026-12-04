@@ -57,6 +57,8 @@ opngw-agent run \
 | `--registry-auth` | none | `{ "ghcr.io": { "username": "…", "password": "…" } }` for private registries |
 | `--tenant-subnets` | `10.234.0.0/16` | Pool for the networks of application environments (also `OPNGW_TENANT_SUBNETS`) |
 | `--buildkit-addr` | none | BuildKit for builds from repositories |
+| `--workerd-image` | none | The `workerd` image (pinned by digest) for isolate hosts (also `OPNGW_WORKERD_IMAGE`); without it the runner hosts no isolates. `install.sh` pins the release's image. |
+| `--bindings-volume` | none | Docker name of the volume at `--bindings-dir` (also `OPNGW_BINDINGS_VOLUME`; `opngw_bindings` in the compose file); isolate hosts mount its `sockets/<tenant>` for their bindings |
 | `--pretty` | off | Human-readable logs instead of JSON |
 
 On a single host with opngw and the runner together, keep `--publish-address 127.0.0.1`.
