@@ -1,7 +1,7 @@
 ---
 title: CLI commands
 description: Every command and option of the opngw command line tool.
-updated: 2026-12-04
+updated: 2026-12-05
 audience: developers
 tags: [reference, cli, commands]
 ---
@@ -22,7 +22,7 @@ These options work with every command.
 | `--token <TOKEN>` | Management token (`opngw_pat_…`) for pipelines; wins over `opngw login`. Prefer the environment variable (env `OPNGW_TOKEN`) |
 | `--tenant <TENANT>` | Tenant to act on (id, slug or `<organization>/<tenant>`) instead of the one chosen with `opngw switch` (env `OPNGW_TENANT`) |
 | `--ca-file <CA_FILE>` | Additional CA certificates (PEM) for the server certificate (env `OPNGW_CA_FILE`) |
-| `--cwd <CWD>` | Directory to act on instead of the current one (`link`, `deploy`, `logs`, `env`) |
+| `--cwd <CWD>` | Directory to act on instead of the current one (`link`, `deploy`, `translate`, `logs`, `env`) |
 | `-h, --help` | Print help |
 | `-V, --version` | Print version |
 
@@ -36,7 +36,7 @@ opngw login [OPTIONS]
 
 | Option | Description |
 | --- | --- |
-| `--server <SERVER>` | Address of the console, e.g. `https://console.example.com` (remembered) |
+| `--server <SERVER>` | Address of the console (remembered); default: the managed service, `https://app.opngw.com`. Self-hosted installations pass their console, e.g. `https://console.example.com` |
 | `--no-browser` | Only print the address to open |
 
 ## opngw logout
@@ -370,8 +370,8 @@ opngw link [OPTIONS]
 
 | Option | Description |
 | --- | --- |
-| `--app <APP>` | Application name or id; else the one named in `./opngw.yaml`, or chosen from a list |
-| `-y, --yes` | Do not ask: link the application of `./opngw.yaml`, creating it if needed |
+| `--app <APP>` | Application name or id; else the one named in `./opngw.yaml` (or the Wrangler file's translation), or chosen from a list |
+| `-y, --yes` | Do not ask: link the application of `./opngw.yaml` (or the Wrangler file), creating it if needed |
 | `--json` | Print the link as JSON |
 
 ## opngw unlink
@@ -384,7 +384,7 @@ opngw unlink [OPTIONS]
 
 ## opngw deploy
 
-Deploy the linked application; a changed `./opngw.yaml` is stored first
+Deploy the linked application; a changed `./opngw.yaml` is stored first. A Workers project without `opngw.yaml` is translated from its Wrangler file (nothing is written)
 
 ```text
 opngw deploy [OPTIONS]
@@ -398,6 +398,21 @@ opngw deploy [OPTIONS]
 | `--image <IMAGES>` | Image of a component as `component=registry/name@sha256:…`; repeat per component |
 | `--wait` | Follow the deployment until it is live and print its addresses (exit 1 if it fails) |
 | `--json` | Print the result as JSON |
+
+## opngw translate
+
+Show the `opngw.yaml` a Workers project (`wrangler.jsonc`, `wrangler.json` or `wrangler.toml`, no `opngw.yaml`) deploys with, and what of it opngw cannot run. A dry run: `deploy` translates by itself, nothing is written without `--write`
+
+```text
+opngw translate [OPTIONS]
+```
+
+| Option | Description |
+| --- | --- |
+| `--host <HOST>` | Host of the Worker when the configuration has no `routes` (stands in for `workers.dev`) |
+| `--write` | Write the result to `./opngw.yaml`; from then on it wins over the Wrangler file |
+| `--force` | Replace an existing `./opngw.yaml` with `--write` |
+| `--json` | Print the API's answer (manifest, Dockerfiles, diagnostics) as JSON |
 
 ## opngw logs
 

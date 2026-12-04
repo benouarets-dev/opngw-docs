@@ -1,7 +1,7 @@
 ---
 title: The opngw CLI
 description: Install the opngw command line tool, sign in through the browser, and work with tenants, applications, secrets and logs.
-updated: 2026-12-04
+updated: 2026-12-05
 audience: developers
 tags: [cli, login, deploy, pipelines]
 ---
@@ -140,6 +140,13 @@ opngw unlink
   local change has to be pushed. With `--wait` it shows the status, new build output and the
   containers until the deployment is live, then prints its public addresses. The exit code is 0
   when it is live and 1 when it fails or is superseded.
+- **A Workers project** (a `wrangler.jsonc`, `wrangler.json` or `wrangler.toml` and no
+  `opngw.yaml`) needs no manifest: `link` and `deploy` translate the Wrangler file through the
+  control plane's dry run, print its diagnostics grouped by level with key path and docs link,
+  stop on any error (exit 1, nothing stored or deployed) and otherwise use the translation without
+  writing a file. `opngw translate [--host <host>] [--json]` only shows the generated `opngw.yaml`
+  and the diagnostics; `--write` keeps it as `./opngw.yaml` (`--force` replaces one), which from
+  then on wins. See [Deploy a Workers project](applications/workers.md).
 - **`opngw logs [--env …] [--component …] [--follow] [--since 1h] [--tail 200]`** shows the
   recent output of the containers (read from the runner on request; nothing is stored), oldest
   first, for all components or one. `--follow` asks again every two seconds and prints only new
@@ -158,8 +165,8 @@ opngw unlink
 
 Changes to secrets and variables apply from the next deployment. Every one of these commands takes
 `--app <name|id>` instead of the link (the way to use them in pipelines), `--cwd <dir>` instead
-of the current directory, and `--json` where the output is data (`link`, `deploy`, `logs`,
-`env ls`). Errors name the next step, e.g. "run `opngw login`" or "run `opngw link`".
+of the current directory, and `--json` where the output is data (`link`, `deploy`, `translate`,
+`logs`, `env ls`). Errors name the next step, e.g. "run `opngw login`" or "run `opngw link`".
 
 ## Commands
 

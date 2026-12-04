@@ -1,0 +1,318 @@
+---
+title: Deploy a Workers project
+description: Deploy a Cloudflare Workers project with its wrangler.jsonc, wrangler.json or wrangler.toml as it is, what opngw translates on every deployment, and what it refuses.
+updated: 2026-12-05
+audience: developers
+tags: [applications, workers, wrangler, frameworks, isolates, deployments]
+---
+
+A repository that deploys to Cloudflare Workers with `wrangler deploy` deploys to opngw as it is:
+no `opngw.yaml` to write, no Dockerfile, no step to run. opngw reads the Wrangler configuration
+(`wrangler.jsonc`, `wrangler.json` or `wrangler.toml`) on every deployment and translates it into
+an application with one isolate component `worker`, its resources and its routes
+([ADR-0122](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0122-workers-projects-without-manual-steps.md)).
+What opngw cannot run fails before anything is built, with a message that names the key and the
+reason.
+
+> [!NOTE]
+> `opngw.yaml` always wins. When a directory has one, the Wrangler file is not read: that is the
+> way out when you want to change what the translation produces (see
+> [Keep the translation as opngw.yaml](#keep-the-translation-as-opngwyaml)).
+
+## Connect the repository
+
+1. [Connect GitHub](../github.md#connect-github) once.
+2. Open **Applications → New** and pick the repository and branch. In a monorepo, set the
+   directory of the Worker (the one with its Wrangler file); every Wrangler file is an application
+   of its own, as every Worker is on Cloudflare.
+3. When the directory has a Wrangler file and no `opngw.yaml`, the console shows **Workers project
+   recognized**: the Wrangler file it read, the detected framework and its Cloudflare adapter, the
+   generated `opngw.yaml` and every diagnostic with its level and a link to its explanation.
+4. Warnings and notes leave **Create** enabled. Errors disable it and say what to change in the
+   Wrangler file; push the fix and try again.
+
+An application already connected to a repository shows the same read-only panel in its
+**Settings** under **Wrangler configuration**, and its **Deploy** page shows the errors before
+you deploy.
+
+## What happens on every deployment
+
+1. **Find the configuration.** The control plane reads `opngw.yaml` of the connected directory;
+   without one it reads the Wrangler file, in Wrangler's order `wrangler.json`, `wrangler.jsonc`,
+   `wrangler.toml`, together with `package.json` (framework detection) and `.dev.vars.example`
+   (secret names only, never values).
+2. **Translate.** The Wrangler file is translated again on every deployment, so it stays the
+   source: change a binding in `wrangler.jsonc`, push, and the next deployment has it. The stored
+   manifest starts with a comment naming the file it came from.
+3. **Build.** The `worker` component uses the build preset `wrangler`: it installs with the lock
+   file's package manager, runs the framework's build (or the `build` script, unless that script
+   runs `wrangler deploy` itself), then runs `wrangler deploy --dry-run` with the project's own
+   Wrangler. Every bundling key (`main`, `rules`, `alias`, `define`, `nodejs_compat` polyfills, a
+   framework's generated configuration) means exactly what it means on Cloudflare. opngw then packs
+   the bundle, the static assets and the D1 migrations into the image.
+4. **Run.** The runner starts the bundle in workerd with the bindings under Cloudflare's names,
+   serves the static assets, applies D1 migrations before the first request and runs `Workflow`
+   classes.
+
+A configuration with errors is refused: the deployment answers `422 wrangler_unsupported` with
+every error diagnostic, one per line, `<key path>: <message> (<docs link>)`. Nothing is built and
+the previous version keeps serving.
+
+## Binding names stay Cloudflare's
+
+The code reads its bindings under the names in the Wrangler file. The translation gives every
+resource a `binding:` with that name, while the resource itself keeps a lower-case name for the
+console and for containers:
+
+```json title="wrangler.json"
+{
+  "name": "shop",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [{ "binding": "DB", "database_name": "shop", "migrations_dir": "migrations" }],
+  "kv_namespaces": [{ "binding": "CACHE", "id": "0f2a…" }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "shop-media" }],
+  "vars": { "API_URL": "https://api.example.com", "FEATURES": { "beta": true } }
+}
+```
+
+```ts example
+export interface Env {
+  DB: D1Database
+  CACHE: KVNamespace
+  MEDIA: R2Bucket
+  API_URL: string
+  FEATURES: { beta: boolean }
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const cached = await env.CACHE.get("products", "json")
+    if (cached) return Response.json(cached)
+    const { results } = await env.DB.prepare("select id, name from products").all()
+    await env.CACHE.put("products", JSON.stringify(results), { expirationTtl: 300 })
+    return Response.json(results)
+  },
+} satisfies ExportedHandler<Env>
+```
+
+```js example
+export default {
+  async fetch(request, env) {
+    const cached = await env.CACHE.get("products", "json")
+    if (cached) return Response.json(cached)
+    const { results } = await env.DB.prepare("select id, name from products").all()
+    await env.CACHE.put("products", JSON.stringify(results), { expirationTtl: 300 })
+    return Response.json(results)
+  },
+}
+```
+
+The translation of this file declares, among others:
+
+```yaml title="opngw.yaml (generated, shortened)"
+# Generated from wrangler.json by opngw (ADR-0122) on every deployment; wrangler.json is the source.
+# Add an opngw.yaml to the repository to take over.
+version: 1
+name: shop
+components:
+  worker:
+    kind: isolate
+    preset: wrangler
+    build:
+      context: .
+      args: { WRANGLER_CONFIG: wrangler.json, WRANGLER_MAIN: src/index.ts, … }
+    isolate:
+      main: index.js
+      compatibility_date: "2026-11-01"
+      compatibility_flags: [nodejs_compat]
+    env:
+      API_URL: https://api.example.com
+      FEATURES: '{"beta":true}'
+      OPNGW_JSON_VARS: FEATURES
+    triggers:
+      email: true
+resources:
+  shop: { kind: sqlite, binding: DB }
+  cache: { kind: kv, binding: CACHE }
+  shop-media: { kind: bucket, binding: MEDIA }
+```
+
+Each environment gets its own database, namespace and bucket; the ids in the Wrangler file
+(`database_id`, `id`, `preview_id`) are not used. Non-string `vars` reach the code as the value
+(`env.FEATURES.beta`), as on Cloudflare.
+
+## Deploy from the CLI
+
+In a directory with a Wrangler file and no `opngw.yaml`, the [CLI](../cli.md) translates through
+the same dry run and writes nothing to disk:
+
+```sh
+opngw link --yes         # creates the application named in wrangler.jsonc, or links it
+opngw deploy --prod --wait
+```
+
+Both commands print the diagnostics grouped by level, each with its key path, code and docs link.
+Any error stops them with exit code 1 before anything is stored or deployed:
+
+```text
+./wrangler.jsonc (Astro, adapter @astrojs/cloudflare) cannot run on opngw: 1 error, 1 warning.
+Errors (1):
+  ai: Workers AI is not available on opngw [unsupported_binding]
+    https://developers.opngw.com/reference/wrangler#unsupported_binding
+Warnings (1):
+  limits.cpu_ms: workerd has no per-request CPU limit [not_enforced]
+    https://developers.opngw.com/reference/wrangler#not_enforced
+error: ./wrangler.jsonc cannot run on opngw (1 error, 1 warning); nothing was deployed
+```
+
+Without errors, `opngw deploy` stores the translation as the application's manifest when it
+changed and starts the deployment. An application built from a connected repository translates
+the Wrangler file of its branch, so push your change; a deployment that the control plane refuses
+there (`422 wrangler_unsupported`) is printed the same way. [Environments](environments.md) of
+the Wrangler file (`[env.staging]`) are deployed with `opngw deploy --env staging`.
+
+Secrets named in `secrets.required` are asked for per environment; names in `.dev.vars.example`
+are listed as a note. Set them before the first deployment:
+
+```sh
+opngw env ls -e production
+printf %s "$STRIPE_KEY" | opngw env add STRIPE_KEY -e production
+```
+
+## Preview the translation
+
+`opngw translate` shows the `opngw.yaml` a deployment would use and every diagnostic, without
+storing or deploying anything:
+
+```sh
+opngw translate                          # manifest, then the diagnostics by level
+opngw translate --host shop.example.com  # the host for a Worker without routes
+opngw translate --json                   # the API's answer, with the build's Dockerfile
+```
+
+`--host` stands in for `workers.dev`: a configuration without `routes` gets it as its only route
+(without it there is a `no_route` warning). The exit code is 1 when there are errors.
+
+The dry run is an API call (scope `config:read`) the console and the CLI share. It takes either
+the files or a repository:
+
+```sh
+curl -X POST -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"repository": "acme/shop", "branch": "main", "path": "apps/web", "host": "shop.example.com"}' \
+  "https://app.opngw.com/api/v1/tenants/$TENANT/applications/translate"
+```
+
+```json
+{
+  "source": "wrangler.jsonc",
+  "framework": { "id": "astro", "name": "Astro", "adapter": "@astrojs/cloudflare" },
+  "ok": true,
+  "manifest": "# Generated from wrangler.jsonc …\nname: web\n…",
+  "dockerfiles": { "worker": "FROM node:22-alpine AS build\n…" },
+  "diagnostics": [
+    {
+      "level": "warning",
+      "path": "limits.cpu_ms",
+      "code": "not_enforced",
+      "message": "…",
+      "docs": "https://developers.opngw.com/reference/wrangler#not_enforced"
+    }
+  ]
+}
+```
+
+- `files` holds paths relative to the project directory: the Wrangler file, `package.json` and
+  `.dev.vars.example` (at most 16 files, 1 MiB together). `repository`, `branch`, `path`,
+  `installation_id` and `token` read them from GitHub instead; the token is not stored.
+- The answer is `200` also when the translation has errors: `ok` is then `false`, and `manifest`
+  and `dockerfiles` are `null`. `source` is `null` when there is no Wrangler file (one error
+  `no_wrangler_config`); `framework` is `null` for a plain Worker. A malformed request is `400`, an
+  unreachable repository `502 repository_unreachable`.
+- `path` is the key in Wrangler's notation (`d1_databases[0].binding`, `env.staging.vars.API_URL`),
+  empty for the whole file.
+
+### Keep the translation as opngw.yaml
+
+`opngw translate --write` writes the result to `./opngw.yaml` (`--force` replaces an existing
+one). From then on that file wins: deployments use it as it is and no longer read the Wrangler
+file, so edit it like any [manifest](manifest.md). Delete it to go back to the translation.
+
+## Compatibility
+
+### Bindings and features
+
+| Wrangler | On opngw | Notes |
+| --- | --- | --- |
+| `d1_databases` | [SQLite database](../databases.md) per environment, `env.<binding>` with the D1 API | `migrations_dir` is applied automatically before the first request of every new version, in name order, tracked in `d1_migrations` (or `migrations_table`); no `wrangler d1 migrations apply` |
+| `r2_buckets` | [Bucket](../storage.md), the R2 API with ranges, conditionals, metadata and multipart uploads | `jurisdiction` is ignored (warning [`not_enforced`](../../reference/index.md)) |
+| `kv_namespaces` | [KV namespace](../kv.md) with `get`, `getWithMetadata`, `put`, `delete`, `list` | Strongly consistent |
+| `queues.producers`, `queues.consumers` | [Queue](../queues.md) with `send` and `sendBatch`; consumers become queue triggers | Batch size, wait, retries, dead letter queue, retry delay and concurrency carry over; `type: http_pull` is a pull consumer |
+| `durable_objects` + `migrations` | [Durable Objects](../durable-objects.md) hosted by the worker: SQLite storage, alarms, WebSocket hibernation | `renamed_classes`, `transferred_classes` ([`durable_object_migration`](../../reference/index.md)) and `script_name` of another Worker ([`cross_script_object`](../../reference/index.md)) are refused |
+| `workflows` | [Workflow](workflows.md) component running the exported `WorkflowEntrypoint` class: `step.do`, `step.sleep`, `step.sleepUntil`, `step.waitForEvent`, `NonRetryableError` | Same bundle as the worker |
+| `services` | Service binding to the application of that name (`fetch`) | `entrypoint` is refused ([`named_entrypoint`](../../reference/index.md)); RPC to a `WorkerEntrypoint` throws `unsupported_in_opngw` |
+| `hyperdrive` | A PostgreSQL instance of the environment through workerd's `hyperdrive` binding | |
+| `triggers.crons` | [Cron triggers](workflows.md#cron-triggers), `scheduled()` as on Workers | At most 8 ([`too_many`](../../reference/index.md)) |
+| `assets` | Served by the runner before the Worker: `html_handling`, `not_found_handling` (`404-page`, `single-page-application`), `run_worker_first`, `_headers`, `_redirects`, ETags | At most 20 000 files and 25 MiB per file; Workers Sites (`site`) are refused ([`workers_sites`](../../reference/index.md)) |
+| `vars` | Variables of the component; numbers, booleans, objects and arrays arrive as values | `[env.<name>].vars` override per environment |
+| `secrets.required` | [Secrets](secrets-and-settings.md) asked for per environment | Names in `.dev.vars.example` are a note ([`secret_names`](../../reference/index.md)), never values |
+| `routes`, `route` | Routes with host and prefix; `*.example.com/*` is a wildcard host | Any other `*` is refused ([`route_pattern`](../../reference/index.md)); without routes the console's or `--host`'s host is used |
+| `compatibility_date`, `compatibility_flags` | Passed to workerd unchanged | A missing date is an error ([`missing_compatibility_date`](../../reference/index.md)); a date newer than opngw's workerd runs at workerd's date ([`compatibility_date_clamped`](../../reference/index.md)); unknown and experimental flags are errors |
+| `[env.<name>]` | An [environment](environments.md) of the application | Deployed with `opngw deploy --env <name>` or the API; bindings are the union by name |
+| `email()` handler | The worker is called for mail that an [email routing](../email.md#handle-mail-in-your-application) rule with the action `worker` sends to its application | Every Worker with `main` declares `triggers.email` |
+| `send_email` | Refused until the email binding exists ([`unsupported_binding`](../../reference/index.md)) | Send through the [email API](../email.md) instead |
+| `limits.cpu_ms` | Not enforced ([`not_enforced`](../../reference/index.md)) | A stalled isolate host is replaced by the watchdog |
+| `observability`, `logpush`, `placement`, `usage_model`, `account_id`, `workers_dev` with routes, … | No effect ([`no_effect`](../../reference/index.md)) | Logs are in `opngw logs` |
+| `ai`, `vectorize`, `browser`, `images`, `analytics_engine_datasets`, `dispatch_namespaces`, `mtls_certificates`, `pipelines`, `secrets_store_secrets`, `ratelimits`, `containers`, `version_metadata`, `worker_loaders`, `vpc_services`, `media`, `tail_consumers`, `unsafe` | Refused ([`unsupported_binding`](../../reference/index.md)) | The message names what opngw has instead, if anything |
+| `node_compat: true` | Refused ([`node_compat_legacy`](../../reference/index.md)) | Use the `nodejs_compat` flag |
+| `wasm_modules`, `text_blobs`, `data_blobs`, service-worker syntax | Refused ([`service_worker_format`](../../reference/index.md)) | Use ES modules with `export default` |
+
+### Frameworks
+
+A framework deploys to Workers through its Cloudflare adapter, which produces the Wrangler
+configuration. opngw runs the adapter's build and lets Wrangler pack its output, so no framework
+needs code of opngw's. The framework is detected from `package.json`; the first match wins.
+
+| Framework | Detected by | Build |
+| --- | --- | --- |
+| vinext | `vinext` | `vinext build` (the `build` script) |
+| Next.js via OpenNext | `@opennextjs/cloudflare` | `opennextjs-cloudflare build` |
+| Astro | `astro` + `@astrojs/cloudflare` | `build` script |
+| SvelteKit | `@sveltejs/kit` + `@sveltejs/adapter-cloudflare` | `build` script |
+| Nuxt | `nuxt` | `build` script with `NITRO_PRESET=cloudflare_module` unless set |
+| Analog | `@analogjs/platform` | as Nuxt |
+| SolidStart | `@solidjs/start` | as Nuxt |
+| React Router, Remix | `react-router` or `@remix-run/*` + `@cloudflare/vite-plugin` | `build` script |
+| TanStack Start | `@tanstack/react-start` or `@tanstack/solid-start` | `build` script |
+| RedwoodSDK | `rwsdk` | `build` script |
+| Qwik | `@builder.io/qwik-city` or `@qwik.dev/router` | `build` script |
+| Angular | `@angular/ssr` | `build` script |
+| Waku | `waku` | `build` script |
+| Vike | `vike` | `build` script |
+| Hono | `hono` | none: Wrangler bundles `main` |
+| Vite SPA (React, Vue, Svelte, Solid, Preact) | `vite` | `build` script |
+| Docusaurus, Gatsby | `@docusaurus/core`, `gatsby` | `build` script |
+| Any other | | `build` script if there is one |
+
+A framework project without a Wrangler file is built as a container with the presets of
+[Components](components.md) instead.
+
+## Diagnostics
+
+Every diagnostic has a level, the key path, a code and a link to the code's entry in the
+[reference](../../reference/index.md):
+
+- **Errors** refuse the translation: the console disables **Create**, `opngw deploy` and
+  `opngw link` stop, and a deployment answers `422 wrangler_unsupported`. Besides the codes in the
+  table above: [`no_wrangler_config`](../../reference/index.md) (neither `opngw.yaml` nor a
+  Wrangler file), [`invalid_config`](../../reference/index.md) (the file does not parse, with line
+  and column), [`unknown_compatibility_flag`](../../reference/index.md),
+  [`experimental_compatibility_flag`](../../reference/index.md) and
+  [`binding_conflict`](../../reference/index.md) (one binding name for two kinds, or used twice).
+- **Warnings** are shown and do not stop anything: [`not_enforced`](../../reference/index.md),
+  [`no_route`](../../reference/index.md), [`compatibility_date_clamped`](../../reference/index.md)
+  and [`unknown_key`](../../reference/index.md) (a key Wrangler does not know either, usually a
+  typo).
+- **Notes** (`info`) explain what was left out: [`no_effect`](../../reference/index.md) and
+  [`secret_names`](../../reference/index.md).
