@@ -17,6 +17,8 @@ items:
         href: applications/workflows.md
       - name: GitHub
         href: github.md
+      - name: Deploy from GitHub Actions
+        href: github-actions.md
       - name: Previews
         href: previews.md
       - name: Local development
