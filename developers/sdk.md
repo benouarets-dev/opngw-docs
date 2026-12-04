@@ -12,7 +12,7 @@ own, independently of opngw:
 | Package | What it is | Repository |
 | --- | --- | --- |
 | `@opngw/sdk` and the Go module `github.com/benouarets-dev/opngw-sdk` | The client for an environment's bindings, modelled on the `env` of Cloudflare Workers: SQLite like D1, buckets like R2, PostgreSQL like Hyperdrive, service bindings; handlers for cron triggers and durable workflows | [opngw-sdk](https://github.com/benouarets-dev/opngw-sdk) |
-| `@opngw/strata` | The opngw ORM: schema as TypeScript code, typed queries, relational queries and generated SQL migrations for SQLite and PostgreSQL | [opngw-strata](https://github.com/benouarets-dev/opngw-strata) |
+| `@opngw/strata` | The opngw ORM: schema as TypeScript code, typed queries, relational queries and generated SQL migrations for SQLite and PostgreSQL; typed Go code from the same schema | [opngw-strata](https://github.com/benouarets-dev/opngw-strata) |
 
 > [!NOTE]
 > Both packages are at version 0.1. The SDK exists for TypeScript/JavaScript and Go; Python,
@@ -186,5 +186,48 @@ const withOrders = await db.query.customers.findMany({ with: { orders: true } })
 - `db.withTenant(id, fn)` scopes every query to one tenant column, and on PostgreSQL also sets
   the setting row-level security policies check.
 - Migrations are generated as SQL from the schema.
+
+### Strata in Go
+
+Go services use the same schema. `strata generate go` writes typed Go code (a struct per table,
+enum constants, insert and update types, typed columns and a `Queries` type) for the package
+`strata` of the Go SDK module, so a Go service needs only `github.com/benouarets-dev/opngw-sdk`:
+
+```sh
+strata generate go --out ./db --package db   # db/strata_gen.go, do not edit
+strata generate go --check                   # in CI: fail when the file is not up to date
+```
+
+```go title="main.go"
+import "github.com/benouarets-dev/opngw-sdk/strata"
+
+q := db.New(strata.NewSQLite(cache))              // the SQLite binding (env.SQLite("cache"))
+q = db.New(strata.NewSQL(conn, strata.Postgres)) // database/sql: env.Postgres("db").Open(ctx, "pgx", …)
+
+c, err := q.Customers.Insert(ctx, db.CustomerInsert{Name: "Ada"})
+c, err = q.Customers.Get(ctx, c.ID) // strata.ErrNotFound when there is none
+rows, err := q.Customers.List(ctx,
+    strata.Where(db.Customers.Name.Eq("Ada")), strata.OrderBy(db.Customers.CreatedAt.Desc()), strata.Limit(20))
+page, err := q.Customers.Page(ctx, cursor, 20, strata.OrderBy(db.Customers.CreatedAt.Desc()))
+c, err = q.Customers.Update(ctx, c.ID, db.CustomerUpdate{Name: strata.Some("Grace")})
+err = q.Customers.Delete(ctx, c.ID)
+err = q.WithTenant(ctx, orgID, func(q *db.Queries) error { return nil })
+```
+
+- Types: `text` → `string`, `integer` → `int32`, `bigint` → `int64` (exact also beyond 2^53),
+  `real` → `float64`, `boolean` → `bool`, `timestamp` → `time.Time` (UTC), `json`/`jsonb` →
+  `json.RawMessage`, `blob` → `[]byte`, `vector(n)` → `[]float32`, arrays → slices, enums →
+  named string types with constants. Nullable columns are pointers; slices use nil for NULL.
+- Inserts take plain fields for required columns and `strata.Opt` for the others (unset: the
+  database default); updates write the fields set with `strata.Some` or `strata.Null`.
+- Go writes values the way the TypeScript side writes them (booleans as 0/1 and ISO 8601
+  timestamps on SQLite), so both read the same tables, created by the same migrations.
+- `WithTenant` works like `db.withTenant`: tenant tables are filtered and inserts get the tenant;
+  on PostgreSQL it runs in a transaction that sets `app.tenant_id` for row-level security.
+- `Page` is cursor (keyset) pagination; `Transaction` needs `database/sql` (the SQLite binding
+  runs every call as one transaction).
+
+The type mapping in full and the reasons behind it are in
+[docs/go.md](https://github.com/benouarets-dev/opngw-strata/blob/main/docs/go.md).
 
 See the [Strata README](https://github.com/benouarets-dev/opngw-strata#readme) for the full API.
