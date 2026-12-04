@@ -135,8 +135,10 @@ export default {
 - There is no per-request CPU limit. A request that runs away for 10 s blocks the tenant's other
   isolates on that runner until the runner replaces the process.
 - Isolates sleep with their environment like routed APIs
-  ([Scale to zero](environments.md#scale-to-zero)); waking one takes milliseconds plus the
-  gateway's round trip.
+  ([Scale to zero](environments.md#scale-to-zero)), but stay loaded in the runner's isolate host
+  meanwhile, without traffic: waking one starts nothing and takes milliseconds plus the gateway's
+  round trip. Once all of a tenant's isolates on a runner have slept for the runner's host idle
+  time (30 minutes by default) the host stops, and the next wake takes about a second.
 - An environment with isolates needs a runner from agent 0.1.5 on, started with
   `--workerd-image` (and `--bindings-volume` for bindings); otherwise the deployment is refused
   with `409 no_isolate_runner` or the isolates report why they can't run.

@@ -80,6 +80,9 @@ environments:
   `scale_to_zero: false`: nothing runs in a sleeping container.
 - A container starts fresh after a sleep: files written inside it (outside volumes) and its
   earlier logs are gone, as after a deployment. Deploying always starts every component.
+- An isolate stays loaded while it sleeps (it only gets no requests), so it wakes in
+  milliseconds. Don't rely on its module state surviving a sleep, though: its host restarts with
+  other deployments of your isolates and stops after a longer idle time of the runner.
 - An environment with `scale_to_zero` needs at least one routed component that sleeps;
   `scale_to_zero: true` isn't allowed on workflows.
 

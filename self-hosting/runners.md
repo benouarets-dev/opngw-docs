@@ -59,9 +59,27 @@ opngw-agent run \
 | `--buildkit-addr` | none | BuildKit for builds from repositories |
 | `--workerd-image` | none | The `workerd` image (pinned by digest) for isolate hosts (also `OPNGW_WORKERD_IMAGE`); without it the runner hosts no isolates. `install.sh` pins the release's image. |
 | `--bindings-volume` | none | Docker name of the volume at `--bindings-dir` (also `OPNGW_BINDINGS_VOLUME`; `opngw_bindings` in the compose file); isolate hosts mount its `sockets/<tenant>` for their bindings |
+| `--isolate-host-idle` | `30m` | How long a tenant's isolate host keeps running after all its isolates went to sleep (scale to zero); `90s`, `30m`, `2h`, or `0` to stop it at once (also `OPNGW_ISOLATE_HOST_IDLE`). See [Isolate hosts](#isolate-hosts). |
 | `--pretty` | off | Human-readable logs instead of JSON |
 
 On a single host with opngw and the runner together, keep `--publish-address 127.0.0.1`.
+
+## Isolate hosts
+
+A runner with `--workerd-image` runs the `kind: isolate` components of each tenant in one workerd
+process per tenant, the tenant's isolate host
+([ADR-0086](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0086-isolate-runtime.md)).
+
+When an environment with [scale to zero](../developers/applications/environments.md#scale-to-zero)
+goes to sleep, its isolates stay loaded in the host and only stop getting requests, so the next
+request wakes them in milliseconds without starting anything. The host itself stops once all of
+its isolates have slept for `--isolate-host-idle`; the next wake then starts a new host, which
+takes about a second.
+
+A warm host costs the memory of the workerd process and of its loaded isolates (about 2 MiB for
+a small worker, plus what its code keeps in memory). Lower `--isolate-host-idle` on a runner
+that is short of memory and has many tenants whose isolates sleep; raise it where wake latency
+matters more.
 
 ## Host firewall
 
