@@ -127,6 +127,13 @@ export default {
   `{"backup": "<id>"}` (or `"latest"`, the default) rolls the environment out again; the runner
   stops the environment's object host, puts the backup in place and starts it. Every change after
   the backup is lost, and an alarm that fired after the backup can fire again.
+- **Did it work?** `GET …/environments/{environment}/objects` shows the last restore with its
+  `state`: `pending` until the runner reports it, `applied` (with `finished_at`) once the backup is
+  in place, or `failed` with the runner's `error` (for example when the backup bucket cannot be
+  reached). A failed restore fails its deployment at once and the environment goes back to the
+  version that ran before, with the data it had; nothing was replaced, so request the restore
+  again once the cause is gone. Only a pending restore is carried by later deployments. Runners
+  with an agent before 0.1.6 report nothing, so their restores stay `pending`.
 - **When the runner is gone:** deployments fail with `409 object_storage_unavailable` once its
   node was removed (or its approval revoked). The same call then moves the environment to
   another runner (`"runner": "<node id>"`, or the one with the fewest workloads) and restores the
