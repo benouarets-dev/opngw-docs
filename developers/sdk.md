@@ -3,7 +3,7 @@ title: SDK and Strata
 description: Use bindings from code with @opngw/sdk, and typed schemas, queries and migrations with the Strata ORM.
 updated: 2026-12-04
 audience: developers
-tags: [sdk, strata, orm, bindings, typescript, go, python, workflows]
+tags: [sdk, strata, orm, bindings, typescript, go, python, rust, workflows]
 ---
 
 Two libraries make [bindings](bindings.md) pleasant to use from code. Both are released on their
@@ -11,15 +11,15 @@ own, independently of opngw:
 
 | Package | What it is | Repository |
 | --- | --- | --- |
-| `@opngw/sdk`, the Go module `github.com/benouarets-dev/opngw-sdk` and `opngw-sdk` on PyPI | The client for an environment's bindings, modelled on the `env` of Cloudflare Workers: SQLite like D1, buckets like R2, PostgreSQL like Hyperdrive, service bindings; handlers for cron triggers and durable workflows | [opngw-sdk](https://github.com/benouarets-dev/opngw-sdk) |
+| `@opngw/sdk`, the Go module `github.com/benouarets-dev/opngw-sdk`, and `opngw-sdk` on PyPI and crates.io | The client for an environment's bindings, modelled on the `env` of Cloudflare Workers: SQLite like D1, buckets like R2, PostgreSQL like Hyperdrive, service bindings; handlers for cron triggers and durable workflows | [opngw-sdk](https://github.com/benouarets-dev/opngw-sdk) |
 | `@opngw/strata` | The opngw ORM: schema as TypeScript code, typed queries, relational queries and generated SQL migrations for SQLite and PostgreSQL; typed Go code from the same schema | [opngw-strata](https://github.com/benouarets-dev/opngw-strata) |
 
 Strata has its own documentation at **[strata.opngw.com](https://strata.opngw.com)**: schemas,
 queries, relations, migrations, tenancy and Go code generation.
 
 > [!NOTE]
-> Both packages are at version 0.1. The SDK exists for TypeScript/JavaScript, Go and Python;
-> Rust, .NET and Java come later. The repositories' READMEs are the full reference.
+> Both packages are at version 0.1. The SDK exists for TypeScript/JavaScript, Go, Python and
+> Rust; .NET and Java come later. The repositories' READMEs are the full reference.
 
 ## @opngw/sdk
 
@@ -208,6 +208,68 @@ flask_app.wsgi_app = invocations.wsgi(flask_app.wsgi_app)  # Flask
 
 Python runs in containers; Durable Objects live in isolates, so `env.durable_object(name)`
 raises `UnsupportedError` (`unsupported_in_containers`).
+
+## Rust
+
+```sh
+cargo add opngw-sdk   # the library is `opngw`
+```
+
+```rust title="src/main.rs"
+use opngw::{Env, OptionalExt, postgres::Role, workflow_binding::CreateOptions};
+
+let env = Env::from_env()?; // OPNGW_BINDINGS_URL, OPNGW_BINDINGS
+
+let cache = env.sqlite("cache")?; // like D1
+let carts: Vec<Cart> = cache.prepare("select * from carts where id = ?").bind(7).all_as().await?;
+
+let files = env.bucket("files")?; // like R2
+let object = files.get("receipts/1.pdf", Default::default()).await?;
+let pdf = object.body.bytes().await?;
+
+let dsn = env.postgres("db")?.connection_string(Role::App).await?; // for tokio-postgres or sqlx
+let flags = env.kv("config")?.get("flags", Default::default()).await.optional()?; // like Workers KV
+env.queue("jobs")?.send_json(&serde_json::json!({ "order": 7 })).await?; // like Cloudflare Queues
+env.workflow("checkout")?.create(CreateOptions::id("order-7")).await?;
+let res = env.service("payments")?
+    .fetch(http::Request::post("http://payments/charges").body(r#"{"amount":7}"#)?)
+    .await?;
+```
+
+The crate is async on tokio and uses hyper's HTTP/1.1 client; it needs Rust 1.85 or newer and
+no OpenSSL. It has the Go SDK's bindings and error categories: every error is an
+`opngw::Error` whose `kind()` names the category (`ErrorKind::ObjectNotFound`,
+`ErrorKind::KeyNotFound`, `ErrorKind::Unavailable`, …), and `.optional()` turns "does not exist"
+into `None`. Rows map into your serde types; integers beyond ±(2^53 − 1), which SQLite sends as
+decimal strings, still read exactly into `i64`. `first()` returns `Ok(None)` without rows, like
+D1. The proxy pools PostgreSQL by transaction: named prepared statements pin the server
+connection.
+
+`opngw::Invocations` answers [cron triggers and workflows](applications/workflows.md) and
+[queue consumers](queues.md), framework-neutral with `handle`, or as a tower layer in axum with
+the crate feature `tower`. A workflow step is `step.run` (`do` is a keyword in Rust):
+
+```rust title="src/main.rs"
+use std::time::Duration;
+use opngw::workflows::{Step, Workflow, WorkflowEvent};
+use opngw::{BoxError, Invocations};
+
+let checkout = Workflow::new(|event: WorkflowEvent, step: Step| async move {
+    let reservation: String = step.run("reserve", move || reserve(event.payload)).await?; // runs once
+    step.sleep("cool-off", Duration::from_secs(600)).await?;
+    let approval = step
+        .wait_for_event::<serde_json::Value>("approval", "approved", Some(Duration::from_secs(86_400)))
+        .await?;
+    Ok::<_, BoxError>(serde_json::json!({ "reservation": reservation, "approved_by": approval.payload }))
+});
+
+let invocations = Invocations::new().scheduled(clean_up).queue(ship).workflow(checkout);
+let app = axum::Router::new().route("/", get(home)).layer(invocations.layer());
+```
+
+Rust runs in containers. Durable Objects live in isolates: `env.durable_object(name)` returns the
+namespace with the TypeScript binding's shape (`id_from_name`, `get`, `stub.fetch`), and every
+use fails with `ErrorKind::Unsupported` (`unsupported_in_containers`) for now.
 
 ## Strata
 
