@@ -109,6 +109,31 @@ plane asks the runner on request; it does not store logs. Reading logs needs `co
 since output may contain personal data. API:
 `GET /api/v1/tenants/{tenant}/applications/{id}/logs?component=api&environment=production&tail=200`.
 
+### Live in the console
+
+**Logs → Live** follows a component's output as it is written, and an unfinished deployment on
+**Deployments** shows its status, containers and build results as they change
+([ADR-0102](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0102-live-logs-and-health.md)).
+Both are server-sent event streams you can also read yourself:
+
+```sh
+curl -N -H "authorization: Bearer $TOKEN" \
+  "https://app.opngw.com/api/v1/tenants/$TENANT/applications/$APP/logs/stream?environment=production&component=api"
+```
+
+- `…/logs/stream?environment=&component=`: `event: line` with
+  `{ component, replica, stream, time, text }`; the last 100 lines first, then new lines every
+  two seconds. `event: error` ends it when the runner can't be reached; it ends after 30 minutes.
+- `…/deployments/{deployment}/events`: `event: deployment` with the deployment (status,
+  containers, builds) whenever it changes, until it succeeded, failed or was superseded. A build's
+  output arrives when the build ends.
+
+### Health
+
+**Environments → Health** shows per component how many containers of the live version run, are
+ready and fail, with the newest problem the runner reported, and the environment's cold starts
+when it scales to zero: `GET …/applications/{id}/metrics?environment=`.
+
 ## Roll back
 
 **Deploy again** on an earlier deployment (console, mobile app) or
@@ -130,6 +155,9 @@ the application.
 | `GET /api/v1/tenants/{tenant}/applications/{id}/deployments/{deployment}` | Status and containers |
 | `POST /api/v1/tenants/{tenant}/applications/{id}/deployments/{deployment}/redeploy` | Rollback |
 | `GET /api/v1/tenants/{tenant}/applications/{id}/logs?component=&environment=&tail=` | Recent container output |
+| `GET /api/v1/tenants/{tenant}/applications/{id}/logs/stream?component=&environment=` | Live container output (SSE) |
+| `GET /api/v1/tenants/{tenant}/applications/{id}/deployments/{deployment}/events` | Deployment progress (SSE) |
+| `GET /api/v1/tenants/{tenant}/applications/{id}/metrics?environment=` | Containers per component, cold starts |
 
 Secrets need `config:write`, deployments `config:deploy`. Audit actions:
 `application.secret.set`, `application.secret.delete`, `application.deploy`.
