@@ -1,4 +1,6 @@
-# Checks the documentation and asks opngw-developers to rebuild developers.opngw.com.
+# Checks the documentation and asks opngw-developers to rebuild developers.opngw.com: the
+# repository_dispatch `docs-updated` runs its .github/workflows/deploy.yml, which builds the site
+# from this commit and deploys it with benouarets-dev/opngw-action (GitHub OIDC).
 #
 # Secret (Settings → Secrets and variables → Actions):
 #   DEVELOPERS_DISPATCH_TOKEN  fine-grained token with "Contents: read and write" on
