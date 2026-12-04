@@ -132,7 +132,8 @@ export const env = createEnv({
 ```
 
 `@opngw/sdk/testing` starts a mock of the bindings proxy for tests and has `WorkflowTestEngine`
-for workflows. The wire contract (bindings
+for workflows; `@opngw/sdk/dev` is the whole local runtime (see
+[below](#local-runtime-for-development-and-tests)). The wire contract (bindings
 RPC, version 1) is described in
 [ADR-0083](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0083-bindings-and-internal-data-services.md).
 
@@ -297,6 +298,208 @@ a method that threw is an error of kind `ErrorKind::Object`), and with the crate
 `objects` a type implementing `opngw::objects::DurableObject` is a class that
 `Invocations::new().object::<Counter>("Counter")` registers: see
 [Durable Objects](durable-objects.md).
+
+## In every SDK: local runtime, versions, identity
+
+Every feature exists in all four SDKs. The examples show the same thing per language.
+
+### Local runtime for development and tests
+
+The dev runtime is a local opngw in one process: SQLite bindings on files or in memory (D1's
+semantics, one call is one transaction), buckets with conditions, ranges, metadata and
+[versions](storage.md), KV with expiration, queues with consumers, retries and a dead-letter
+queue, a workflow engine, cron, service and PostgreSQL bindings. All of it sits behind a
+bindings RPC server (version 1): the runtime's `env` uses it, and so can any other SDK or a
+container (`environ()` gives `OPNGW_BINDINGS_URL`, `OPNGW_BINDINGS` and
+`OPNGW_INVOCATION_TOKEN`). Cron fires, queue batches and workflow calls reach your handlers in the
+same process, or a component's URL (`target`). With `dir` the state survives restarts
+(`state.sqlite`, `<name>.sqlite`); workflow instances live in memory. A virtual clock makes
+tests fast: `drain()` runs everything due and moves the clock to the next retry, delayed message
+or sleep.
+
+```ts example
+import { DevClock, startDevRuntime } from "@opngw/sdk/dev"
+
+const dev = await startDevRuntime({
+  dir: ".dev",
+  bindings: {
+    db: { kind: "sqlite" },
+    files: { kind: "bucket", versioning: true },
+    jobs: { kind: "queue", consumer: { retries: 2, deadLetter: "jobs-dlq" } },
+    "jobs-dlq": { kind: "queue" },
+    checkout: { kind: "workflow" },
+  },
+  crons: ["*/15 * * * *"],
+  invocations: { queue: handleJobs, workflows: { checkout: Checkout }, scheduled: onCron },
+  clock: new DevClock(new Date("2026-12-04T10:00:00Z")), // leave out for the real clock
+})
+const env = dev.env<AppEnv>()
+await env.jobs.send({ id: 1 })
+await dev.drain() // dev.start() runs it on the real clock instead
+```
+
+```go example
+import (
+    opngw "github.com/benouarets-dev/opngw-sdk"
+    "github.com/benouarets-dev/opngw-sdk/dev"
+)
+
+retries := 2
+rt, err := dev.Start(dev.Options{
+    Dir: ".dev",
+    Bindings: map[string]dev.Binding{
+        "db":       {Kind: opngw.KindSQLite},
+        "files":    {Kind: opngw.KindBucket, Versioning: true},
+        "jobs":     {Kind: opngw.KindQueue, Consumer: &dev.Consumer{Retries: &retries, DeadLetter: "jobs-dlq"}},
+        "jobs-dlq": {Kind: opngw.KindQueue},
+        "checkout": {Kind: opngw.KindWorkflow},
+    },
+    Crons:       []string{"*/15 * * * *"},
+    Invocations: &opngw.Invocations{Queue: handleJobs, Workflows: map[string]opngw.Workflow{"checkout": checkout}},
+    Clock:       dev.NewClock(time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)), // nil: the real clock
+})
+env, _ := rt.Env()
+jobs, _ := env.Queue("jobs")
+_, _ = jobs.Send(ctx, map[string]int{"id": 1}, nil)
+_ = rt.Drain(ctx, 0) // go rt.Run(ctx) on the real clock instead
+```
+
+```py example
+import datetime as dt
+from opngw import Invocations
+from opngw.dev import Binding, Clock, Consumer, Runtime
+
+with Runtime(
+    dir=".dev",
+    bindings={
+        "db": Binding("sqlite"),
+        "files": Binding("bucket", versioning=True),
+        "jobs": Binding("queue", consumer=Consumer(retries=2, dead_letter="jobs-dlq")),
+        "jobs-dlq": Binding("queue"),
+        "checkout": Binding("workflow"),
+    },
+    crons=["*/15 * * * *"],
+    invocations=Invocations(queue=handle_jobs, workflows={"checkout": checkout}),
+    clock=Clock(dt.datetime(2026, 12, 4, 10, tzinfo=dt.timezone.utc)),  # Clock(): real time
+) as dev:
+    dev.env().queue("jobs").send({"id": 1})
+    dev.drain()  # dev.start() runs it on the real clock instead
+```
+
+```rs example
+use opngw::dev::{Binding, Consumer, Options, Runtime};
+
+let jobs = Binding {
+    consumer: Some(Consumer { retries: Some(2), dead_letter: Some("jobs-dlq".into()), ..Default::default() }),
+    ..Binding::new("queue")
+};
+let dev = Runtime::start(Options {
+    dir: Some(".dev".into()),
+    bindings: [
+        ("db".to_owned(), Binding::new("sqlite")),
+        ("files".to_owned(), Binding { versioning: true, ..Binding::new("bucket") }),
+        ("jobs".to_owned(), jobs),
+        ("jobs-dlq".to_owned(), Binding::new("queue")),
+    ]
+    .into(),
+    crons: vec!["*/15 * * * *".into()],
+    invocations: Some(invocations),
+    ..Default::default()
+})?;
+dev.env()?.queue("jobs")?.send(serde_json::json!({ "id": 1 })).await?;
+dev.drain(0).await?; // dev.spawn() runs it on the real clock instead
+```
+
+Crate feature `dev` in Rust; the Go runtime is its own module
+(`github.com/benouarets-dev/opngw-sdk/dev`, SQLite without cgo). The binding entries `file`
+(SQLite) and `memory` (bucket, KV, queue) of `OPNGW_BINDINGS` work in every SDK: in Go once the
+dev module is imported (`import _ "github.com/benouarets-dev/opngw-sdk/dev"`), in Rust with
+the `dev` feature. Each SDK also has the engine alone, for unit tests of a workflow:
+`WorkflowTestEngine` (TypeScript, `@opngw/sdk/testing`), `dev.NewWorkflowEngine` (Go),
+`opngw.dev.WorkflowEngine` (Python), `opngw::dev::WorkflowEngine` (Rust).
+
+### Object versions
+
+In a bucket with versioning (see [Storage](storage.md)) every write keeps the previous version and
+a delete leaves a delete marker. The SDKs read, list and remove versions:
+
+```ts example
+const v1 = await env.files.put("doc.txt", "one")
+await env.files.put("doc.txt", "two")
+const old = await env.files.get("doc.txt", { versionId: v1.version! })
+const page = await env.files.listVersions({ prefix: "doc", limit: 100 }) // cursor while truncated
+await env.files.deleteVersion("doc.txt", v1.version!)
+```
+
+```go example
+v1, _ := files.Put(ctx, "doc.txt", strings.NewReader("one"), nil)
+old, _ := files.Get(ctx, "doc.txt", &opngw.GetOptions{VersionID: v1.VersionID})
+page, _ := files.ListVersions(ctx, &opngw.ListVersionsOptions{Prefix: "doc", Limit: 100})
+_ = files.DeleteVersion(ctx, "doc.txt", v1.VersionID)
+```
+
+```py example
+v1 = files.put("doc.txt", "one")
+with files.get("doc.txt", version_id=v1.version_id) as old:
+    print(old.read())
+page = files.list_versions(prefix="doc", limit=100)
+files.delete_version("doc.txt", v1.version_id)
+```
+
+```rs example
+let v1 = files.put("doc.txt", "one", PutOptions::default()).await?;
+let id = v1.version_id.clone().unwrap_or_default();
+let old = files.get("doc.txt", GetOptions { version_id: Some(id.clone()), ..Default::default() }).await?;
+let page = files.list_versions(&ListVersionsOptions { prefix: Some("doc".into()), ..Default::default() }).await?;
+files.delete_version("doc.txt", &id).await?;
+```
+
+A listing's `limit` counts keys: a page ends after a key's last version. Without versioning the
+version ids are absent and the listing names every object's version `"null"`.
+
+### The identity header
+
+`verifyIdentity` checks the signed [identity header](identity-header.md): EdDSA, the key named by
+`kid` in the gateways' key set, issuer `opngw`, your pool as audience, and `exp`, `nbf` and `iat`
+with five seconds of leeway. The remote key set is kept for five minutes and fetched again for an
+unknown `kid` at most every 30 seconds. A failure says why (`missing`, `malformed`,
+`unknown_key`, `invalid`, `expired`); answer it with 401.
+
+```ts example
+import { identityOf, remoteIdentityKeys } from "@opngw/sdk"
+
+const keys = remoteIdentityKeys("https://shop.example.com/.well-known/opngw/jwks.json")
+const caller = await identityOf(request, { keys, audience: env.IDENTITY_AUDIENCE })
+```
+
+```go example
+keys := &opngw.RemoteIdentityKeys{URL: "https://shop.example.com/.well-known/opngw/jwks.json"}
+caller, err := opngw.IdentityOf(r, opngw.VerifyIdentityOptions{Keys: keys, Audience: os.Getenv("IDENTITY_AUDIENCE")})
+```
+
+```py example
+keys = opngw.RemoteIdentityKeys("https://shop.example.com/.well-known/opngw/jwks.json")
+caller = opngw.verify_identity(
+    request.headers.get(opngw.IDENTITY_HEADER), keys=keys, audience=os.environ["IDENTITY_AUDIENCE"]
+)
+```
+
+```rs example
+use opngw::identity::{verify_identity, RemoteIdentityKeys, VerifyIdentityOptions};
+
+let keys = RemoteIdentityKeys::new("https://shop.example.com/.well-known/opngw/jwks.json");
+let caller = verify_identity(header, &keys, &VerifyIdentityOptions::new(audience)).await?;
+```
+
+TypeScript uses WebCrypto (Node, Deno, Bun, workerd), Go `crypto/ed25519`, Python the
+`cryptography` package when it is installed and otherwise its own RFC 8032 code (no
+dependency), Rust `ed25519-dalek` behind the crate feature `identity`.
+
+### Large integers
+
+`meta.last_row_id` is exact everywhere: a `number` in TypeScript up to ±(2^53 − 1) and the
+decimal `string` beyond (as row values; Strata's `lastInsertId` is the same `RowId`), `int64` in
+Go, `int` in Python, `i64` in Rust.
 
 ## Strata
 

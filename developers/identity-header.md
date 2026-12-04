@@ -47,7 +47,9 @@ refresh once when a token has an unknown `kid`, then reject.
 
 ## Verify it
 
-Use a JOSE library of your language, or the starters in
+The [SDKs](sdk.md#the-identity-header) verify it in every language (`verifyIdentity`,
+`opngw.VerifyIdentity`, `opngw.verify_identity`, `opngw::identity::verify_identity`), with a
+cached key set. Otherwise use a JOSE library of your language, or the starters in
 [opngw-skills](https://github.com/benouarets-dev/opngw-skills/tree/main/opngw-app/assets) (Node.js, Python and Go).
 
 ```rust tab="Rust"

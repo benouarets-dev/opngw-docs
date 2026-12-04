@@ -145,6 +145,8 @@ aws --endpoint-url https://s3.example.com s3api list-object-versions --bucket me
   marker with versioning), `noncurrent_days` removes old versions, `abort_upload_days` aborts
   unfinished multipart uploads. Storage nodes apply the rules once an hour.
 - Every version counts toward the quota.
+- From code, the SDKs read, list and remove versions through the bucket binding
+  ([SDK](sdk.md#object-versions)).
 - Needs storage nodes with opngw-storage 0.1.1 or later; older nodes answer `422`.
 
 ## Quotas

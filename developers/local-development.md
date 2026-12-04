@@ -79,7 +79,9 @@ All four must hold before you add features.
 ## Bindings locally
 
 With the [SDK](sdk.md), the same binding names point at local resources (a SQLite file, an
-in-memory bucket, a local PostgreSQL), so code runs unchanged. `opngw env pull` writes an
+in-memory bucket, a local PostgreSQL), so code runs unchanged. The SDKs' dev runtime runs all
+bindings, queue consumers, workflows and cron locally, also for containers
+([SDK](sdk.md#local-runtime-for-development-and-tests)). `opngw env pull` writes an
 environment's variables to `.env.local`.
 
 ## Checklist before production
