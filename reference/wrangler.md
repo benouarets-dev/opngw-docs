@@ -53,6 +53,7 @@ without Vite needs a `wrangler.jsonc` (diagnostic [`cloudflare_config_ts`](#clou
 | `hyperdrive` | `kind: postgres` resource (an instance of the environment), workerd's hyperdrive binding |
 | `vectorize` (`binding`, `index_name`) | `kind: vectorize` resource named after `index_name`, metric `cosine`, dimensions fixed by the first write ([vector search](../developers/vectorize.md)); stored in the project's PostgreSQL resource, or in `vectorize` added for it (info `store_added`; with several, the first: warning `store_chosen`) |
 | `browser` (`binding`) | `kind: browser` resource named after the binding: headless Chromium on the runners for `@cloudflare/puppeteer`, `@cloudflare/playwright` and quick actions ([Browser Run](../developers/browser.md)); `remote` is ignored |
+| `tail_consumers` (`service`, `environment`) | a `kind: service` resource `tail-<service>` per consumer, kept out of `env`: after each invocation the runner sends the Worker's trace events (logs, exceptions, outcome, the event) to the consumer's `tail(events, env, ctx)` ([Tail Workers](#tail-workers)) |
 | `assets` | served by the runner: `html_handling`, `not_found_handling`, `run_worker_first`, `_headers`, `_redirects` |
 | `[env.<name>]` | environment `<name>` deployed from the branch `<name>`; its `vars` override, its bindings join the top level's |
 
@@ -64,6 +65,26 @@ stubs or streams), and the Cache API (`caches.default`, `caches.open()`: one cac
 environment in the runner's memory, Cloudflare's rules for what is stored and for how long,
 ranges and conditional matches; a cache may drop entries at any time). D1's `dump()` rejects with
 `D1_DUMP_ERROR`, as on Cloudflare.
+
+## Tail Workers
+
+`tail_consumers: [{ service, environment? }]` (the top level's and every environment's, at most
+8) names the Workers whose `tail()` handler receives this Worker's trace events. Each consumer is
+the application named `service`, component `worker`, reached as a service binding (it must allow
+the producer in `callers`, if it lists any). After every invocation of the producer (a request, a
+cron fire, a queue batch, a received email, a service binding call) the runner's isolate
+host sends the events as Cloudflare's `TraceItem` objects: `scriptName` (the producer's `name`),
+`event` (`request` and `response` of a request, `{ cron, scheduledTime }`, `{ queue, batchSize }`,
+`{ mailFrom, rcptTo, rawSize }`), `eventTimestamp`, `logs`, `exceptions`, `outcome`, `truncated`.
+
+Like Cloudflare, `authorization`, `cookie`, `proxy-authorization`, `set-cookie` and `x-api-key`
+read `REDACTED`. Limits: delivery is best effort (a consumer that is down or slow loses the
+events, nothing is retried); a batch over 1 MiB of JSON keeps the outcome and drops the logs
+(`truncated: true`); the events of a tail invocation are not passed on (no loops between tail
+Workers); an RPC call through a service binding arrives as its request (`POST /.opngw/v1/rpc`),
+not as `{ rpcMethod }`; `cpuTime` and `wallTime` are 0, as in workerd; `streaming_tail_consumers` has no effect.
+In `opngw.yaml` the same is `OPNGW_TAIL_CONSUMERS` (service resources, comma-separated) and
+`OPNGW_SCRIPT_NAME` in the component's `env`.
 
 ## Frameworks
 
@@ -159,7 +180,6 @@ planned for v0.2.0) and what to use until then:
 | `dispatch_namespaces` | Workers for Platforms (M23) |
 | `worker_loaders` | Worker Loaders (M23) |
 | `pipelines` | Pipelines into R2 as Iceberg tables (M23); until then a queue |
-| `tail_consumers` | tail Workers on the live logs (M23); until then `opngw logs` |
 | `unsafe` | — (Cloudflare internals) |
 
 <a id="service_worker_format"></a>
