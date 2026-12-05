@@ -1,0 +1,101 @@
+---
+title: Database changes
+description: Change streams of SQLite and PostgreSQL resources, with the events of every insert, update and delete.
+updated: 2026-12-05
+audience: developers
+tags: [databases, sqlite, postgres, changes, events, data]
+---
+
+A change stream records every insert, update and delete of a database resource as an event, in
+commit order, with a cursor you can resume from
+([ADR-0128](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0128-database-change-streams-and-webhooks.md)).
+It works for `kind: sqlite` resources and for `kind: postgres` resources that opngw runs for the
+environment. The events use the names of Supabase's Database Webhooks.
+
+## Turn it on
+
+```yaml
+resources:
+  db:
+    kind: postgres            # or kind: sqlite
+    changes:
+      tables: [orders, customers]   # optional; default every table
+      retention: 1d                 # optional; 1h–7d, default 1d
+```
+
+`changes: true` takes the defaults. PostgreSQL tables are `schema.table` or `table` (`public`);
+SQLite tables are their names. Tables starting with `opngw_` or `sqlite_`, SQLite's virtual and
+shadow tables and PostgreSQL's system schemas are never captured. Every environment has its own
+stream, previews included.
+
+## Events
+
+```json
+{
+  "id": "db:0000000000000042",
+  "cursor": "0000000000000042",
+  "database": "db",
+  "engine": "sqlite",
+  "type": "UPDATE",
+  "schema": "main",
+  "table": "orders",
+  "commit_timestamp": "2026-12-05T10:00:00.123Z",
+  "primary_key": { "id": 42 },
+  "record": { "id": 42, "status": "paid", "total": 1200 },
+  "old_record": { "id": 42 }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `type` | `INSERT`, `UPDATE`, `DELETE`, or `TRUNCATE` (PostgreSQL only, without rows) |
+| `cursor` | Orders the events of a stream: a larger string is a later event. Treat it as opaque |
+| `id` | `<resource>:<cursor>`, unique per environment: use it to ignore an event you already handled |
+| `record` | The row after the change; null for `DELETE` |
+| `old_record` | The primary key before the change (`UPDATE`, `DELETE`); the whole old row on PostgreSQL tables with `REPLICA IDENTITY FULL` |
+| `primary_key` | The row's primary key columns; null for a table without one |
+| `too_large` | `true` when the event would exceed 64 KiB: `record` and `old_record` are then null |
+
+Values follow the [bindings](bindings.md) rules: `bigint`, `numeric` and integers beyond
+±(2^53 − 1) are strings, `json`/`jsonb` are JSON, SQLite blobs are `{"blob": "<base64>"}`.
+
+### The two engines
+
+- **PostgreSQL** reads the write-ahead log through a logical replication slot: `record` is the row
+  as committed. Columns stored out of line (TOAST) that an `UPDATE` did not touch are left out.
+  Tables without a primary key send inserts with their rows, and updates and deletes without the
+  old row.
+- **SQLite** writes the table, the operation and the primary key into a table `opngw_changes`
+  in the same transaction (triggers named `opngw_changes_…`), and opngw reads the row when it reads
+  the event, usually within seconds: a row changed again meanwhile shows its newer state, a row
+  deleted meanwhile has `record: null`. The triggers name only key columns, so `ALTER TABLE … DROP
+  COLUMN` keeps working. A table created by a migration is captured from the next pass (about two
+  seconds) on.
+
+### How long events stay
+
+An event stays in the source until every webhook delivered it, and at most
+`retention`. Without webhooks events stay for the retention. A PostgreSQL slot that falls more
+than 1 GiB of WAL behind is invalidated by PostgreSQL instead of filling the volume: opngw creates
+it again and marks the stream `reset`.
+
+## Read a stream from the API
+
+```sh
+# State of the streams of an environment
+curl -H "authorization: Bearer $TOKEN" \
+  "$OPNGW/api/v1/tenants/$TENANT/applications/$APP/environments/production/changes"
+# Events still in the source, oldest first; pass the answer's cursor as after=
+curl -H "authorization: Bearer $TOKEN" \
+  "$OPNGW/api/v1/tenants/$TENANT/applications/$APP/environments/production/changes/db/events?limit=50"
+```
+
+Both need `config:read`. Reading consumes nothing. The stream's `status` is `starting`, `active`,
+`reset` or `error` (with `error`); `pending` counts the events in the source.
+
+## PostgreSQL instances
+
+Every PostgreSQL instance opngw runs starts with `wal_level=logical` and a role
+`<database>_changes` (replication only, no password, reachable only inside the instance's
+container). Instances started before this get both at their next deployment, which restarts them
+once. The slot exists only while the resource has `changes`.

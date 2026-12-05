@@ -33,6 +33,8 @@ items:
         href: bindings.md
       - name: Databases
         href: databases.md
+      - name: Database changes
+        href: database-changes.md
       - name: Object storage
         href: storage.md
       - name: KV
