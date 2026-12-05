@@ -91,6 +91,7 @@ Point these names at the server before you run the installer, so that certificat
 | `admin.<domain>` | Platform console |
 | `registry.<domain>` | Image registry |
 | `s3.<domain>`, `db.<domain>` | Only with `--public-storage` or `--public-database` |
+| `*.<public bucket domain>` | Managed URLs of public buckets, only with `--public-bucket-domain` |
 | `control.<domain>` | Sync API for nodes on other hosts (`--sync-host`) |
 
 ### Options
@@ -102,6 +103,7 @@ Point these names at the server before you run the installer, so that certificat
 | `--registry-domain` | `registry.<domain>` | Image registry of the organizations |
 | `--storage-domain`, `--database-domain` | `s3.<domain>`, `db.<domain>` | Public endpoints of object storage and SQLite |
 | `--public-storage`, `--public-database` | off | Also publish them for tools outside the installation; give them again with `--update` to keep them |
+| `--public-bucket-domain <fqdn>` | – | Managed public URLs of buckets, `https://<bucket id>.<fqdn>` ([Object storage](../developers/storage.md#public-buckets-and-custom-domains)); custom domains of buckets work without it |
 | `--acme-email <email>` | – | Contact for Let's Encrypt |
 | `--acme-staging` | off | Use the Let's Encrypt staging directory (testing) |
 | `--acme-directory <url>` | Let's Encrypt | ACME directory of another CA, such as a private one (https); no contact email needed |

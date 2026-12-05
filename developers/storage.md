@@ -1,9 +1,9 @@
 ---
 title: Object storage
 description: S3-compatible buckets and access keys for your applications and tools.
-updated: 2026-12-04
+updated: 2026-12-05
 audience: developers
-tags: [storage, s3, buckets, access-keys]
+tags: [storage, s3, buckets, access-keys, public-buckets, custom-domains]
 ---
 
 opngw stores files in buckets that any S3 client can use
@@ -17,8 +17,7 @@ Hosted applications declare buckets in `opngw.yaml` and receive bucket, endpoint
 from S3 clients. Running storage nodes is described in [Data nodes](../self-hosting/data-nodes.md).
 
 > [!NOTE]
-> Not yet available: virtual-hosted addressing (`<bucket>.s3.<domain>`), public buckets and custom
-> domains.
+> Not yet available: virtual-hosted addressing (`<bucket>.s3.<domain>`).
 
 ## Where the S3 API is reachable
 
@@ -148,6 +147,67 @@ aws --endpoint-url https://s3.example.com s3api list-object-versions --bucket me
 - From code, the SDKs read, list and remove versions through the bucket binding
   ([SDK](sdk.md#object-versions)).
 - Needs storage nodes with opngw-storage 0.1.1 or later; older nodes answer `422`.
+
+## Public buckets and custom domains
+
+Like Cloudflare R2, a bucket can be read by anyone without credentials through the gateways
+([ADR-0127](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0127-public-buckets-and-custom-domains.md)):
+a **managed URL** for development and small sites, and **custom domains** for production. Both
+serve only `GET` and `HEAD` of objects: `/` (the listing) answers `404`, other methods `405`, the
+query string is ignored (no `?list-type`, `?versions`, `?uploads`), and the S3 API itself stays
+SigV4-only. A bucket without either is private. `Range`, `If-None-Match` and the other conditional
+headers work as on S3, and objects keep their `Content-Type`, `Cache-Control` and `ETag`.
+
+### Managed URL
+
+Off by default. Turn it on and the bucket is served at `https://<bucket id>.<domain>`, rate limited
+per client address (1200 requests per minute unless the installation says otherwise) and never
+cached:
+
+```sh
+curl -X PUT "$OPNGW/api/v1/tenants/$TENANT/storage/buckets/media/domains/managed" \
+  -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"enabled": true}'
+# {"bucket_id": "…", "enabled": true, "domain": "0192….pub.example.com",
+#  "url": "https://0192….pub.example.com"}
+curl https://0192….pub.example.com/images/logo.png
+```
+
+`503` means the installation offers no managed URLs (see below).
+
+### Custom domains
+
+Serve a bucket on a host you control, for example `assets.example.com`:
+
+```sh
+curl -X POST "$OPNGW/api/v1/tenants/$TENANT/storage/buckets/media/domains/custom" \
+  -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"domain": "assets.example.com", "min_tls": "1.2",
+       "cache": {"enabled": true, "default_ttl_seconds": 3600, "max_ttl_seconds": 86400}}'
+```
+
+1. **Prove the host.** A host under a domain your organization verified (**Organization →
+   Domains**) is active at once. Otherwise the answer has `status: "pending"` and a
+   `verification` record: create the TXT record `_opngw-verification.assets.example.com` with
+   the given `opngw-verification=…` value, then call
+   `POST …/domains/custom/assets.example.com/verify`.
+2. **Point the host at the installation** (a `CNAME` to the console's host or `A`/`AAAA` records
+   of the gateways). The gateways obtain its certificate once the domain is active.
+3. `PUT …/domains/custom/{domain}` changes `enabled`, `min_tls` and `cache`;
+   `DELETE …/domains/custom/{domain}` removes it.
+
+- `min_tls`: `1.2` (default) or `1.3`; clients that do not offer TLS 1.3 get
+  `403 tls_version_too_low` with `1.3`.
+- `cache`: objects up to 10 MiB are cached at the gateways and edges; an object's own
+  `Cache-Control` is honored up to `max_ttl_seconds`, without it `default_ttl_seconds` applies.
+- At most 50 domains per bucket; a host serves one bucket. Wildcards, hosts under the managed
+  domain and [reserved domains](../administrators/reserved-domains.md) are refused. A host that
+  another route already serves (an application, your own routes) keeps that route.
+
+> [!NOTE]
+> **Self-hosting:** custom domains need `[hosting.public_buckets]` in `control.toml`, managed URLs
+> also its `domain` and a wildcard DNS record; see
+> [Configuration](../self-hosting/configuration.md#hosted-applications).
 
 ## Quotas
 

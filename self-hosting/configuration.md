@@ -475,7 +475,19 @@ storage_quota_bytes = 107374182400         # per tenant in buckets; no limit wit
 address = "gateway:7443"                   # the gateways' bindings listener
 storage = "storage:9000"                   # S3 API of the storage node, as the gateways reach it
 database = "database:9100"                 # SQLite query API of the database node
+
+[hosting.public_buckets]                   # public buckets (ADR-0127)
+upstream = ["storage:9000"]                # storage nodes as the gateways reach them; default: bindings.storage
+domain = "pub.example.com"                 # managed URLs https://<bucket id>.pub.example.com; none without it
+rate_limit_per_minute = 1200               # per client address on managed URLs
 ```
+
+Public buckets serve objects through the gateways, which sign each `GET`/`HEAD` with the bucket's
+read-only key; `install.sh` writes `[hosting.public_buckets]` with `upstream`, and `domain` with
+`--public-bucket-domain <fqdn>`. Managed URLs need a wildcard DNS record `*.<domain>` pointing at
+the gateways. Each host gets its own HTTP-01 certificate unless one covers it already: with many
+public buckets, issue a wildcard certificate for `*.<domain>` (DNS-01) to stay below Let's
+Encrypt's limit of 50 new certificates per registered domain and week.
 
 ## Staged rollouts
 

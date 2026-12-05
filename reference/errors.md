@@ -27,7 +27,10 @@ A gateway answer is JSON:
 | 403 | `organization_required` | The token is for no organization | Organizations of the application |
 | 403 | `blocked` | Firewall rule or WAF (the status can differ per rule) | Security events |
 | 403 | `challenge_required` | A `challenge` rule, client without clearance | Rules |
+| 403 | `tls_version_too_low` | Public bucket domain with `min_tls: 1.3`, client without TLS 1.3 | [Public buckets](../developers/storage.md#public-buckets-and-custom-domains) |
 | 404 | `no_route` | Host and path match no deployed route | Deployment, host, prefix |
+| 404 | `not_found` | `/` of a public bucket: listings are never public | [Public buckets](../developers/storage.md#public-buckets-and-custom-domains) |
+| 405 | `method_not_allowed` | Public buckets serve only `GET` and `HEAD` (see `Allow`) | [Public buckets](../developers/storage.md#public-buckets-and-custom-domains) |
 | 410 | `version_retired` | API version retired or past its sunset | [API versions](../developers/apis/versions.md) |
 | 413 | `payload_too_large` | Above the route's body limit | Route `max_body` |
 | 421 | `wrong_region` | Tenant pinned to another data region | DNS, edges |
