@@ -124,6 +124,7 @@ Point these names at the server before you run the installer, so that certificat
 | `--configure-only` | off | Write configuration, keys and host firewall, then stop; start later with `docker compose up -d` |
 | `--non-interactive` | off | Fail instead of asking for missing values |
 | `--update`, `--version`, `--channel` | – | Update an installation (see [Updates](updates.md)) |
+| `--auto-updates <on\|off>`, `--auto-update-interval <secs>` | `off`, `900` | Install new releases of the channel automatically, with health gate and rollback (see [Automatic updates](updates.md#automatic-updates)); kept |
 
 The runner pins PostgreSQL 16, 17 and 18 images by digest (`[hosting] postgres_images`); a version it
 cannot pull is not offered. `install.sh` also pins the release's `workerd` image for the runner's
