@@ -133,7 +133,7 @@ Provided in component values: `${OPNGW_IDENTITY_AUDIENCE}`, `${OPNGW_APPLICATION
 
 | Field | Applies to | Description |
 | --- | --- | --- |
-| `kind` | all | `bucket`, `sqlite`, `postgres`, `mysql` (external only), `oidc`, `vectorize`, `browser` ([Browser Run](../developers/browser.md)), `images` ([images](../developers/images.md)), `stream` or `media` ([Stream](../developers/stream.md)) |
+| `kind` | all | `bucket`, `sqlite`, `postgres`, `mysql` (external only), `oidc`, `vectorize`, `browser` ([Browser Run](../developers/browser.md)), `images` ([images](../developers/images.md)), `stream` or `media` ([Stream](../developers/stream.md)), `management_access` ([management access](../developers/sign-in.md#manage-people-from-the-application)) |
 | `provider` | `bucket`, `postgres`, `mysql` | `opngw` (default) or `external` |
 | `version` | `postgres` run by opngw | `"16"`, `"17"` or `"18"` (default) |
 | `database` | `postgres` | Binds the tenant's standalone database of that name |
@@ -147,11 +147,11 @@ Provided in component values: `${OPNGW_IDENTITY_AUDIENCE}`, `${OPNGW_APPLICATION
 | `metadata_indexes` | `vectorize` | At most 10 properties (`a.b` for nested ones) with their type: `string`, `number` or `boolean` |
 | `origins` | `images` | Remote hosts URL transformations may fetch sources from (`cdn.example.net`, `*.example.net`); default none ([images](../developers/images.md#url-transformations)) |
 | `branch` | `sqlite`, `postgres` run by opngw, `bucket`, `oidc` | What a preview gets: databases `schema` (default), `copy` or `empty` ([branches](../developers/previews.md#database-branches)); buckets `empty` (default) or `copy` ([buckets](../developers/previews.md#buckets)); sign-in `empty` (default, an own user directory) or `shared` ([sign-in](../developers/previews.md#sign-in)) |
-| `directory` | `oidc` | User directory by name; default: the application's name |
+| `directory` | `oidc`, `management_access` | `oidc`: user directory by name; default: the application's name. `management_access`: the `oidc` resource whose directory the token is limited to |
 | `domain` | `oidc` | Domain of a directory opngw creates |
 | `component` | `oidc` | Component whose route hosts become redirect URIs |
 | `redirect` | `oidc` | Redirect path, default `/auth/callback` |
-| `scopes` | `oidc` | API scopes the client may ask for |
+| `scopes` | `oidc`, `management_access` | `oidc`: API scopes the client may ask for. `management_access`: `people:read`, `people:manage` |
 
 Resource names are at most 32 characters and may not equal a component's name.
 
@@ -166,3 +166,4 @@ For a resource named `r`:
 | `postgres` | `host`, `port`, `database`, `user`, `owner-user` | `url`, `owner-url`, `password`, `owner-password`, `superuser-password` (own instance only) |
 | `mysql` | `host`, `port`, `database`, `user` | `password`, `url` |
 | `oidc` | `issuer`, `client-id`, `directory-id` | `client-secret` |
+| `management_access` | `url` (the management API's origin), `tenant-id` | `token` |

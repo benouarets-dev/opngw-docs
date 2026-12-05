@@ -1,7 +1,7 @@
 ---
 title: Sign people in
 description: Sign people into your application with a user directory of opngw over OpenID Connect, and accept their tokens on routes.
-updated: 2026-12-04
+updated: 2026-12-05
 audience: developers
 tags: [sign-in, oidc, oauth, user-directories, pkce]
 ---
@@ -115,11 +115,42 @@ The application behind it gets the [identity header](identity-header.md) with `s
 
 ## Manage people from the application
 
-Create a management token (console → **Settings → API tokens**) with `people:read` or
-`people:manage` for the tenant and call the management API under
-`/api/v1/tenants/{tenant}/realms/{realm}`: `users`, `invitations`, `organizations`,
-`organizations/{org}/members`, `users/{user}/roles`. Keep the token on the server, never in
-browser code.
+Declare a `kind: management_access` resource and opngw gives the application its own token for
+the management API, limited to the user directory of one sign-in resource:
+
+```yaml
+resources:
+  auth: { kind: oidc, directory: Customers }
+  mgmt: { kind: management_access, scopes: [people:read, people:manage], directory: auth }
+components:
+  worker:
+    env:
+      OPNGW_URL: "${mgmt-url}"            # the management API's origin; paths start with /api/v1
+      OPNGW_TENANT_ID: "${mgmt-tenant-id}"
+      OPNGW_REALM_ID: "${auth-directory-id}"
+    secrets:
+      OPNGW_TOKEN: mgmt-token             # opngw_mgmt_…
+```
+
+The first deployment that asks for these scopes waits for a person: `opngw deploy` prints a link
+and a code (the deploy answers `422 approval_required`), and someone of the tenant who holds the
+scopes allows it in the console (**/grants?code=…**) or with `opngw grants approve <code>`. The
+deployment then starts by itself. Asking for the same or fewer scopes later needs no approval;
+more scopes or another directory ask again. Previews reuse their base environment's approval
+with their own directory.
+
+The token belongs to the application's environment, not to a person: it keeps working when the
+approver leaves. opngw rotates it every 90 days at a deployment, or on request
+(`opngw grants rotate <id>`, which redeploys the environment; the previous token works for ten
+more minutes), and revokes it when the resource, the environment or the application goes, or
+with `opngw grants revoke <id>`. It reaches only `users`, `invitations`, `organizations`
+(with `members`), `groups` and `roles` under `/api/v1/tenants/{tenant}/realms/{realm}` of its
+directory, never tokens, grants or configuration; every change it makes is audited under the
+application (`application.management_access.use`).
+
+Outside an application (scripts, local development) a personal management token (console →
+**Settings → API tokens**) with `people:read` or `people:manage` calls the same paths. Keep
+tokens on the server, never in browser code.
 
 ## What people can do themselves
 
