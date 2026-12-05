@@ -51,6 +51,7 @@ without Vite needs a `wrangler.jsonc` (diagnostic [`cloudflare_config_ts`](#clou
 | `send_email` (`name`, `destination_address`, `allowed_destination_addresses`, `allowed_sender_addresses`) | `kind: email` resource named after `name`, the address fields as they are (opngw's email binding) |
 | `images` (`binding`) | a pass-through Images binding: `info()` reads format and size, `output()` returns the image unchanged (warning `images_passthrough`) |
 | `hyperdrive` | `kind: postgres` resource (an instance of the environment), workerd's hyperdrive binding |
+| `vectorize` (`binding`, `index_name`) | `kind: vectorize` resource named after `index_name`, metric `cosine`, dimensions fixed by the first write ([vector search](../developers/vectorize.md)); stored in the project's PostgreSQL resource, or in `vectorize` added for it (info `store_added`; with several, the first: warning `store_chosen`) |
 | `assets` | served by the runner: `html_handling`, `not_found_handling`, `run_worker_first`, `_headers`, `_redirects` |
 | `[env.<name>]` | environment `<name>` deployed from the branch `<name>`; its `vars` override, its bindings join the top level's |
 
@@ -139,7 +140,6 @@ planned for v0.2.0) and what to use until then:
 | Key | Planned |
 | --- | --- |
 | `ai` | an `ai` binding with an AI gateway to your own provider keys (M30) |
-| `vectorize` | a Vectorize-compatible binding on pgvector (M31); until then pgvector through `hyperdrive` |
 | `browser` | Browser Run (M28) |
 | `media` | Images and Stream (M30) |
 | `vpc_services` | tunnels and backbone (M29); until then a service binding to an opngw application |
@@ -239,6 +239,13 @@ opngw has no image transformations. `env.IMAGES.info()` reads the format and siz
 image's header and `input(…).transform(…).output(…)` returns the image unchanged, so Next.js and
 other frameworks serve their original images instead of optimized ones.
 
+<a id="store_chosen"></a>
+
+### store_chosen (warning)
+
+The project has vector indexes and several PostgreSQL resources: the indexes live in the first
+one. Set `store` on the `kind: vectorize` resource in `opngw.yaml` to choose another.
+
 <a id="no_route"></a>
 
 ### no_route (warning)
@@ -253,6 +260,13 @@ No routes and no host: set a host at import or add `routes`.
 `keep_vars`, `upload_source_maps`, `dev`, `$schema`, `workers_dev`, `preview_urls`,
 `compliance_region`, `limits.subrequests` and similar keys change nothing on opngw. Logs are
 read with `opngw logs`.
+
+<a id="store_added"></a>
+
+### store_added (info)
+
+The project has vector indexes and no PostgreSQL resource: the translation adds `vectorize`
+(`kind: postgres`, an instance of each environment with pgvector) to store them.
 
 <a id="secret_names"></a>
 
