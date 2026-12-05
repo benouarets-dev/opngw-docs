@@ -84,7 +84,7 @@ The sections of the manifest:
 | --- | --- | --- |
 | `version`, `name` | Format version (`1`) and the application's name (a DNS label) | – |
 | `components` | What runs: kinds, builds, ports, replicas, health checks, routes | [Components](components.md) |
-| `environments` | Branches, overrides per environment, scale to zero | [Environments](environments.md) |
+| `environments` | Branches, overrides per environment, hosts, scale to zero | [Environments](environments.md) |
 | `secrets`, `variables` | Generated, computed and asked-for values | [Secrets and settings](secrets-and-settings.md) |
 | `resources` | Buckets, SQLite, PostgreSQL, sign-in, external services | [Bindings](../bindings.md) |
 

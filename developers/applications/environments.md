@@ -35,6 +35,39 @@ environment.
 The environment with `pull_requests: true` is the template of the pull request previews: each
 open pull request runs as `<name>-pr-<number>` with its own hosts. See [Previews](../previews.md).
 
+## Hosts of an environment
+
+`hosts` serves an environment under other domains, e.g. staging or a lab installation, from the
+same manifest. A route host or the `domain` of a `kind: oidc` resource equal to a key or under it
+is served with that part replaced; the longest key wins:
+
+```yaml title="opngw.yaml"
+environments:
+  production: {}
+  lab:
+    branch: lab
+    hosts:
+      example.com: example.lab      # api.example.com → api.example.lab, *.example.com → *.example.lab
+    components:
+      web:
+        env: { PUBLIC_URL: https://example.lab }   # values in env are not rewritten
+```
+
+- Keys and values are domains without wildcards. A host already under the value stays as it is,
+  so `example.com: staging.example.com` works too.
+- The sign-in client's redirect URIs, certificates, routing and the user directory opngw creates
+  (`id.example.com` → `id.example.lab`) follow the moved hosts. Previews of the environment add
+  their `pr-<n>-` prefix to the moved hosts.
+- URLs in `env` are not rewritten: override them under `components`, or take them from
+  `variables`.
+- Deploy such an environment explicitly (`opngw deploy --env lab`); its `branch` only decides
+  which pushes deploy it.
+
+On an installation whose own PKI issues the route certificates (lab and private installations),
+application containers trust its root CA: `NODE_EXTRA_CA_CERTS` and `SSL_CERT_DIR` point to
+`/etc/opngw-trust/opngw-root-ca.pem` unless the application sets them, so Node.js and Go reach
+the application's own hosts over HTTPS. Other runtimes can read that file.
+
 ## Change replicas without a commit
 
 Replicas can be changed from the console, the mobile app or the API
