@@ -1,7 +1,7 @@
 ---
 title: Deployments
 description: Deploy an application environment, follow the rollout, read logs and roll back.
-updated: 2026-12-04
+updated: 2026-12-05
 audience: developers
 tags: [applications, deployments, rollback, logs]
 ---
@@ -31,6 +31,35 @@ with `--wait` follows the status, new build output and the containers until the 
 live; then it prints the public addresses. It exits with 0 when live and 1 when the deployment
 fails or is superseded. An application built from a connected repository reads `opngw.yaml` there,
 so push manifest changes instead.
+
+### Live, but routes withheld
+
+A deployment can be `succeeded` while the gateways do not serve some of its routes. The
+deployment (`GET …/deployments/{deployment}`, the list and the `events` stream) and the
+environment (`GET …/environments`, for its live deployment) then carry `warnings`:
+
+```json
+{
+  "status": "succeeded",
+  "warnings": [{
+    "code": "routes_withheld",
+    "reason": "directory_unverified",
+    "directory": "auth",
+    "hosts": ["shop.example.com"],
+    "routes": ["shop.example.com/account"],
+    "message": "the domain of the user directory \"auth\" is not verified: …"
+  }]
+}
+```
+
+| `reason` | What the gateways do | Fix |
+| --- | --- | --- |
+| `directory_unverified` | A route admits people of a user directory (for example the one of a `resources.auth` sign-in resource) whose domain is not verified yet: the gateways answer those routes with 401 until it is (the application's other routes serve). | Verify the directory's domain (DNS record of the user directory). |
+| `directory_missing` | A route names a user directory the tenant does not have: those routes are left out. | Create the directory or fix the name in `opngw.yaml`. |
+
+The warnings follow the current state: once the domain is verified they are gone, without a new
+deployment. `opngw deploy --wait` prints them instead of `Ready.` (`Live, but not every route is
+served:`) and adds them to `--json`; the exit code stays 0.
 
 ## Build from GitHub
 

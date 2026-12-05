@@ -139,7 +139,9 @@ opngw unlink
   built from a connected repository reads `opngw.yaml` there, so the command only says that the
   local change has to be pushed. With `--wait` it shows the status, new build output and the
   containers until the deployment is live, then prints its public addresses. The exit code is 0
-  when it is live and 1 when it fails or is superseded.
+  when it is live and 1 when it fails or is superseded. A live deployment whose routes the gateways
+  withhold (an unverified user directory domain, a missing directory) prints its `warnings`
+  (`routes_withheld`, the reason and the routes) instead of `Ready.`, and `--json` carries them.
 - **A Workers project** (a `wrangler.jsonc`, `wrangler.json` or `wrangler.toml` and no
   `opngw.yaml`) needs no manifest: `link` and `deploy` translate the Wrangler file through the
   control plane's dry run, print its diagnostics grouped by level with key path and docs link,
