@@ -57,6 +57,7 @@ without Vite needs a `wrangler.jsonc` (diagnostic [`cloudflare_config_ts`](#clou
 | `browser` (`binding`) | `kind: browser` resource named after the binding: headless Chromium on the runners for `@cloudflare/puppeteer`, `@cloudflare/playwright` and quick actions ([Browser Run](../developers/browser.md)); `remote` is ignored |
 | `worker_loaders` (`binding`) | workerd's Worker Loader binding: `env.LOADER.get(id, () => ({ compatibilityDate, mainModule, modules, env, globalOutbound }))` loads a Worker from code into the same isolate host ([Worker Loaders](#worker-loaders)) |
 | `dispatch_namespaces` (`binding`, `namespace`, `outbound`) | Workers for Platforms: a hidden `kind: kv` resource `dispatch-<namespace>` holds the user Workers you upload through the [dispatch API](#dispatch-namespaces); `env.<binding>.get(name)` runs them; `outbound` becomes a hidden `kind: service` resource `dispatch-outbound-<service>` ([dispatch namespaces](#dispatch-namespaces)) |
+| `containers` (`class_name`, `image`, `instance_type`, `max_instances`) | the Durable Object class gets `ctx.container`: one container of `image` (a registry reference) per object, in the environment's network, with the instance type's memory and CPU (`OPNGW_CONTAINERS`; [containers](#containers)) |
 | `pipelines` (`binding`, `pipeline`) | a hidden `kind: queue` resource `pipeline-<pipeline>` the Worker consumes itself and a hidden bucket `pipelines`: `env.<binding>.send(records)` ends up as gzip NDJSON files in the bucket ([pipelines](#pipelines)) |
 | `tail_consumers` (`service`, `environment`) | a `kind: service` resource `tail-<service>` per consumer, kept out of `env`: after each invocation the runner sends the Worker's trace events (logs, exceptions, outcome, the event) to the consumer's `tail(events, env, ctx)` ([Tail Workers](#tail-workers)) |
 | `assets` | served by the runner: `html_handling`, `not_found_handling`, `run_worker_first`, `_headers`, `_redirects` |
@@ -171,6 +172,39 @@ service-worker syntax and Python are refused; secrets are stored in the namespac
 the API above. Hosts with a dispatch namespace run workerd with `--experimental`, as for Worker
 Loaders. In `opngw.yaml` the same is the KV resource plus `OPNGW_DISPATCH`
 (`{"<binding>": {"kv", "namespace", "outbound"?, "parameters"?}}`) in the component's `env`.
+
+## Containers
+
+`containers: [{ class_name, image, instance_type?, max_instances? }]` gives the objects of a
+Durable Object class a container each, as Cloudflare Containers do; `@cloudflare/containers`
+(`Container`, `getContainer`, `defaultPort`, `sleepAfter`, `envVars`, `entrypoint`) works
+unchanged:
+
+```jsonc
+"durable_objects": { "bindings": [{ "name": "APP", "class_name": "AppContainer" }] },
+"migrations": [{ "tag": "v1", "new_sqlite_classes": ["AppContainer"] }],
+"containers": [{ "class_name": "AppContainer", "image": "ghcr.io/acme/app:1.4", "instance_type": "basic", "max_instances": 5 }]
+```
+
+`image` is an image reference the runner pulls (a public image, or one in a registry the
+runner's Docker is logged in to). `instance_type`: `lite` (256 MiB, 1/16 vCPU, the default),
+`basic` (1 GiB, 1/4), `standard-1` (4 GiB, 1/2), `standard-2` (6 GiB, 1), `standard-3` (8 GiB, 2),
+`standard-4` (12 GiB, 4), or `{ vcpu, memory_mib }` within those bounds. `max_instances` is 1 to
+20 (default 10): a further object's start fails with `there is no container instance that can be
+provided to this durable object`.
+
+The runner starts the container when the object calls `ctx.container.start()` and removes it on
+`destroy()` (the `Container` class does after `sleepAfter`), in the environment's network: it
+reaches what the environment's components reach, and `getTcpPort(port).fetch()` reaches its port.
+
+Limits: an image built from a Dockerfile (`image: "./Dockerfile"`, `image_build_context`,
+`image_vars`) is refused with [`unsupported_binding`](#unsupported_binding) (ROADMAP M23): build
+and push the image, then give its reference. `enableInternet: false`, outbound interception
+(`outboundByHost`, `interceptOutboundHttp…`), `connect()` to a port and WebSocket upgrades to a
+port are not supported; disk sizes are not limited; rollout and scheduling settings have no
+effect; containers run on the runner of the environment's Durable Objects. In `opngw.yaml` the
+same is `OPNGW_CONTAINERS` (`{"<class>": {"image", "instance_type", "memory_mib", "cpu_millis",
+"max_instances"}}`) in the component's `env`.
 
 ## Pipelines
 
@@ -287,7 +321,7 @@ planned for v0.2.0) and what to use until then:
 | --- | --- |
 | `ai` | an `ai` binding with an AI gateway to your own provider keys (M30) |
 | `vpc_services` | tunnels and backbone (M29); until then a service binding to an opngw application |
-| `containers` | container instances behind Durable Objects (M23); until then a component in `opngw.yaml` |
+| `containers[].image` as a Dockerfile | container images built by opngw (M23); until then push the image and give its reference |
 | `unsafe` | — (Cloudflare internals) |
 
 <a id="service_worker_format"></a>
