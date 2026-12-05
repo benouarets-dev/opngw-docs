@@ -94,9 +94,21 @@ Neither `opngw.yaml` nor a Wrangler file is in the directory. Check the applicat
 
 The directory has only `cloudflare.config.ts` (the configuration of Cloudflare's `cf` CLI, used by
 new vinext projects): the build evaluates it and the deployment translates what the build wrote
-(info). The build fails with this code when it wrote no Wrangler configuration — a `cf` project
-without the Cloudflare Vite plugin; add a `wrangler.jsonc` with the same Worker next to it. The
+(info) — the cf CLI's Build Output (`.cloudflare/output/v1`, which the Cloudflare Vite plugin
+writes) or a Wrangler configuration. The build fails with this code when it wrote neither — a
+`cf` project without the Cloudflare Vite plugin; add a `wrangler.jsonc` with the same Worker next
+to it. The
 deployment fails with it when the build's output lacks the configuration.
+
+<a id="framework_config"></a>
+
+### framework_config (info, or error from the build)
+
+The Wrangler file has neither `main` nor `assets`, and the framework's build writes the rest
+(SolidStart, Nitro with `deployConfig`): as `wrangler deploy` does after such a build, opngw
+translates the configuration the build wrote (a provisional manifest until then, as for
+[`cloudflare_config_ts`](#cloudflare_config_ts)). The build fails with this code when it wrote
+none; add `main` or `assets`.
 
 <a id="invalid_config"></a>
 
