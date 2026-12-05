@@ -1,7 +1,7 @@
 ---
 title: Data nodes
 description: Run storage nodes, database nodes and the organizations' image registry, with install.sh or on other hosts, and configure quotas and backups.
-updated: 2026-12-04
+updated: 2026-12-05
 audience: operators
 tags: [storage, databases, registry, nodes, backups, quotas]
 ---
@@ -115,8 +115,28 @@ are removed after a week.
    ```
 
 State and database files live in `/var/lib/opngw-database` (`--state-dir`, `--data-dir`); the default
-listen address is `127.0.0.1:9100`. Run one database node per installation for now. Background:
+listen address is `127.0.0.1:9100`. Background:
 [ADR-0065](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0065-database-nodes-and-tokens.md).
+
+### Read replicas
+
+With more than one database node, the oldest approved node keeps every database (the primary)
+and the others keep read replicas of the databases whose `read_replication.mode` is `auto`
+([ADR-0125](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0125-sqlite-read-replicas-and-sessions.md)).
+Replicas pull the primary's WAL over the nodes' API, so every node needs an address the others
+reach:
+
+```sh
+opngw-agent database … --listen 10.0.0.9:9100 --advertise-url http://10.0.0.9:9100
+```
+
+(`OPNGW_ADVERTISE_URL`). Every database node must run agent 0.1.6 or later; older nodes receive
+every database as their own, as before. A replica takes a full copy when it starts and when it
+missed a new generation of the primary, then follows commit by commit. Queries can reach any
+database node: a replica answers read-only queries of sessions and forwards the rest to the
+primary. When the primary's node is removed, the next oldest node becomes the primary and restores
+the databases from their backups (or, without backups, keeps its replica's copy). Replicas never
+ship or restore backups.
 
 ### Database backups
 

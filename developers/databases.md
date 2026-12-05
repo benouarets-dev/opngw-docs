@@ -1,7 +1,7 @@
 ---
 title: Databases
 description: SQLite databases with an HTTP query API, managed PostgreSQL, the database editor, backups and point-in-time restore.
-updated: 2026-12-04
+updated: 2026-12-05
 audience: developers
 tags: [databases, sqlite, postgres, backups, restore]
 ---
@@ -98,14 +98,70 @@ curl -X POST "https://db.example.com/v1/databases/$DATABASE/query" \
 
 - One statement (`{"sql", "params"}`) or a `batch`; every request is one transaction.
 - Parameters: `null`, booleans, numbers, strings, `{"blob": "<base64>"}`.
-- Results per statement: `columns`, `rows`, `meta` (`changes`, `last_row_id`, `duration_ms`).
+- Results per statement: `columns`, `rows`, `meta` (`changes`, `last_row_id`, `duration_ms`,
+  `served_by_primary`); the answer's `bookmark` names the state the request saw (see
+  [Read replicas and sessions](#read-replicas-and-sessions)).
 - Not allowed: `ATTACH`, `BEGIN`/`COMMIT`/savepoints, most pragmas, `load_extension`, virtual
-  tables, `VACUUM`.
+  tables other than `fts5` and `fts5vocab`, `VACUUM`.
 - Limits: 30 s per request, 100 000 rows and 32 MiB per response, and the database's size limit
   (`507 full`).
 
 With the [SDK](sdk.md) the same database is `env.<name>` with a D1-like API
 (`prepare(…).bind(…).all()`).
+
+### Full-text search
+
+As on Cloudflare D1, SQLite databases offer FTS5: `CREATE VIRTUAL TABLE … USING fts5(…)`
+(external content tables and the triggers that keep them in sync included), `MATCH`, `bm25()`,
+`highlight()`, `snippet()` and `fts5vocab` tables. Other virtual table modules (`rtree`, `fts3`,
+`fts4`, …) are refused. The index lives in the database file, so backups, point-in-time restores,
+branches of previews and read replicas carry it.
+
+```sql
+CREATE TABLE articles (id INTEGER PRIMARY KEY, title TEXT, body TEXT);
+CREATE VIRTUAL TABLE articles_fts USING fts5(title, body, content='articles', content_rowid='id');
+CREATE TRIGGER articles_ai AFTER INSERT ON articles BEGIN
+  INSERT INTO articles_fts(rowid, title, body) VALUES (new.id, new.title, new.body);
+END;
+SELECT rowid, snippet(articles_fts, 1, '[', ']', '…', 8) FROM articles_fts
+  WHERE articles_fts MATCH 'sqlite' ORDER BY bm25(articles_fts);
+```
+
+[Strata](sdk.md#strata)'s search columns create exactly this.
+
+### Read replicas and sessions
+
+A database can have read replicas on the installation's other database nodes, as with D1's read
+replication ([ADR-0125](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0125-sqlite-read-replicas-and-sessions.md)).
+Replicas follow the primary asynchronously; writes always run on the primary.
+
+```sh
+curl -X PATCH "$OPNGW_URL/api/v1/tenants/$TENANT/databases/$DATABASE" \
+  -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"read_replication": {"mode": "auto"}}'
+```
+
+Replicas only answer queries of a **session**. Without one, every query runs on the primary, so
+nothing changes for code that does not use sessions. A session gives sequential consistency: its
+queries never see an older state than one it saw before, including its own writes.
+
+```ts
+// D1's Sessions API: the same code runs on Cloudflare and on opngw.
+const session = env.DB.withSession(request.headers.get("x-d1-bookmark") ?? "first-unconstrained");
+const { results } = await session.prepare("SELECT * FROM notes").all();
+response.headers.set("x-d1-bookmark", session.getBookmark() ?? "");
+```
+
+- `first-unconstrained` (the default): the first query may read from any copy.
+- `first-primary`: the first query runs on the primary (the latest data).
+- A bookmark from an earlier session: the first query sees at least that state.
+
+Bookmarks are opaque strings; carry them between requests (a header or cookie) to keep a user's
+reads consistent with their writes. Over the query API the session is the header
+`x-opngw-session` (`first-primary`, `first-unconstrained` or a bookmark), and every answer
+carries `bookmark`. A replica that is behind a session's bookmark waits up to half a second, then
+the primary answers. `GET /v1/databases/{id}/replication` (a query token) shows a copy's role and,
+on a replica, its lag (`lag_commits`, `lag_ms`).
 
 ## PostgreSQL
 
