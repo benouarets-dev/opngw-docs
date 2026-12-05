@@ -1,7 +1,7 @@
 ---
 title: Error codes
 description: Error answers of the gateway, the management API and the bindings endpoint, with what to check.
-updated: 2026-12-04
+updated: 2026-12-05
 audience: [developers, operators]
 tags: [reference, errors, troubleshooting]
 ---
@@ -88,6 +88,38 @@ Errors of the management API are JSON with a stable code and a human-readable me
 | 502 | `repository_unreachable`, `github_unreachable`, `runner_unavailable` | An upstream service did not answer |
 | 503 | `unavailable` | A service the request needs is not available |
 
+## Email sending
+
+The send and suppression calls under `/api/v1/tenants/{tenant}/email/sending/…` answer in
+Cloudflare's envelope with its numeric codes; opngw adds `detail`, the reason for people
+([Send email](../developers/email.md#limits-and-errors)):
+
+```json
+{ "success": false, "errors": [{ "code": 10205, "message": "email.sending.error.email.recipient_suppressed", "detail": "on the suppression list: a@example.org" }], "messages": [], "result": null }
+```
+
+| Status | Code | Message | Meaning |
+| --- | --- | --- | --- |
+| 400 | `10001` | `email.sending.error.invalid_request_schema` | Malformed body, address, subject or headers; more than 50 recipients or 32 attachments |
+| 400 | `10001` | `invalid_scope_value`, `scope_value_requires_type`, `scope_immutable` | A suppression's scope is wrong |
+| 400 | `10200` | `email.sending.error.email.too_big` | The message is larger than 25 MiB |
+| 400 | `10202` | `email.sending.error.email.invalid` | A raw message is unreadable or has no `From` |
+| 400 | `10205` | `email.sending.error.email.recipient_suppressed` | A recipient is suppressed |
+| 401 | `10101` | `email.sending.error.authentication.unauthorized` | No credential, or an unknown key |
+| 403 | `10102` | `email.sending.error.authentication.forbidden` | The key may not use the sender, or the member lacks the permission |
+| 403 | `10102` | `read_only` | A read-only (`policy`) suppression |
+| 403 | `10105` | `email.sending.error.authentication.not_entitled` | Email sending is not set up on the installation |
+| 403 | `10203` | `email.sending.error.email.sending_disabled` | Sending is turned off for the domain |
+| 403 | `10204` | `email.sending.error.email.sender_not_configured` | The domain is not a sending domain of the tenant |
+| 404 | `10000` | `email.sending.error.not_found` | Unknown message or suppression |
+| 409 | `10001` | `email.sending.error.invalid_request_schema` | The `Idempotency-Key` was used for another body |
+| 409 | `10206` | `email.sending.error.email.sending_not_ready` | The domain's DNS records are not verified yet |
+| 429 | `10004` | `email.sending.error.throttled` | Rate or queue limit; `Retry-After` |
+| 500 | `10002` | `email.sending.error.internal_server` | Unexpected error |
+
+The deprecated `POST …/email/messages` and `…/email/suppressions` (removed in 0.3.0) keep the
+management API's error shape above.
+
 ## Bindings endpoint
 
 The SDK endpoint `http://opngw-bindings` answers `{"error": {"code", "message"}}`; the code is
@@ -105,6 +137,11 @@ also in the header `x-opngw-error`.
 | 416 | `range_not_satisfiable` | Range outside the object |
 | 502 | `unavailable` | The data service is not reachable or refused the environment's credential; redeploy the environment to renew it |
 | 504 | `timeout` | The data service did not answer in time |
+
+An email binding's `send` and `send_raw` answer the email service's refusals with Cloudflare's
+`send_email` codes (`E_VALIDATION_ERROR`, `E_TOO_MANY_RECIPIENTS`, `E_SENDER_NOT_VERIFIED`,
+`E_RECIPIENT_SUPPRESSED`, `E_RATE_LIMIT_EXCEEDED` with `Retry-After`, …) as `code` and in
+`x-opngw-error`, with the HTTP status of [Email sending](#email-sending); see [the email binding](../developers/email.md#send-from-an-application-the-email-binding).
 
 ## Data services
 

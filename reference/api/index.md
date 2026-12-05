@@ -1,7 +1,7 @@
 ---
 title: Management API
 description: Base address, authentication, versions, scopes and the OpenAPI document of the opngw management API.
-updated: 2026-12-04
+updated: 2026-12-05
 audience: [developers, administrators, operators]
 tags: [reference, api, openapi, tokens]
 ---
@@ -62,7 +62,7 @@ of your installation wins.
 | Consoles | Session cookie after a passkey or SSO sign-in |
 | CLI on your machine | Browser login with `opngw login` (device code, RFC 8628) |
 | Pipelines and automation | Management token `opngw_pat_…` as `Authorization: Bearer` |
-| Applications sending email | Sending key `opngw_mail_…` as `Authorization: Bearer`; reaches only `…/email/messages` of its tenant ([Send email](../../developers/email.md)) |
+| Applications sending email | Sending key `opngw_mail_…` as `Authorization: Bearer`; reaches only `…/email/sending/send`, `…/email/sending/send_raw` and `…/email/messages` of its tenant ([Send email](../../developers/email.md)) |
 
 Create management tokens in the tenant console under **Settings → API tokens**: choose the tenant,
 the scopes and a lifetime of 1–365 days. The token is shown once. A token works for its tenant

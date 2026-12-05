@@ -1,16 +1,20 @@
 ---
 title: Send and receive email
-description: Verify a domain, send DKIM-signed transactional mail through the send API, and receive mail at the domain with routing rules, verified forwarding and email() handlers.
-updated: 2026-12-04
+description: Verify a domain, send DKIM-signed transactional mail with Cloudflare Email Service's API and send_email binding, and receive mail at the domain with routing rules, verified forwarding and email() handlers.
+updated: 2026-12-05
 audience: developers
-tags: [email, dkim, spf, dmarc, smtp, api, routing, mx, srs]
+tags: [email, dkim, spf, dmarc, smtp, api, routing, mx, srs, suppressions, cloudflare]
 ---
 
 opngw sends transactional mail for your applications, like Cloudflare Email Sending
 ([ADR-0108](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0108-email-sending.md)):
-you verify a domain once, your application sends through an HTTPS API with a sending key, and
-opngw signs every message with the domain's DKIM key, queues it, retries temporary failures and
-reports its status. Your domain's existing mail setup (Microsoft 365, Google Workspace or any
+you verify a domain once, your application sends through an HTTPS API with a sending key or
+through an `email` binding, and opngw signs every message with the domain's DKIM key, queues it,
+retries temporary failures and reports its status. The send API, its errors, the suppression API
+and the binding are Cloudflare Email Service's
+([ADR-0117](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0117-email-sending-cloudflare-parity.md)):
+code written for Cloudflare's REST API or `send_email` binding runs with the base URL and the
+credential changed. Your domain's existing mail setup (Microsoft 365, Google Workspace or any
 other provider) keeps working unchanged: opngw adds records under new names only.
 
 opngw also receives mail for the domain, like Cloudflare Email Routing
@@ -33,7 +37,15 @@ curl -X POST -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: applicati
   "https://app.opngw.com/api/v1/tenants/$TENANT/email/domains"
 ```
 
-`{"domain": "example.com"}` works as well (the domain is then its own zone). In the console,
+`{"domain": "example.com"}` works as well (the domain is then its own zone). With the
+[CLI](cli.md), like `wrangler email sending enable`:
+
+```sh
+opngw email sending enable mail.example.com --zone example.com   # prints the DNS records
+opngw email sending dns mail.example.com                          # the records and their check
+```
+
+In the console,
 **Email → Add domain** asks for the same in two steps: *Select domain* (the zone, with your
 organization's domains as suggestions, and the subdomain — leave it blank for the top level),
 then *Verify and activate* with the records to add.
@@ -160,7 +172,31 @@ domain's status becomes `verified` and it can send. DNS changes can take a while
 verify again later if a record is still `missing`.
 
 Verification is repeated whenever you call it: if a required record disappears, the domain goes
-back to `pending` and stops sending until the record is back.
+back to `pending` and stops sending until the record is back. `opngw email sending verify
+example.com` does the same, and `opngw email sending enable example.com --verify` adds and checks
+in one step.
+
+### Turn sending off and on
+
+Each sending domain has two settings, shown in its view and changed with `PATCH`:
+
+| Setting | |
+| --- | --- |
+| `enabled` | `true` by default. `false` refuses every message from the domain (`403`, code `10203`; `E_SENDER_DOMAIN_NOT_AVAILABLE` in a binding) and keeps the domain, its DKIM key and its records. |
+| `drop_suppressed_recipients` | `false` by default; see [Suppression list](#suppression-list). |
+
+```sh
+curl -X PATCH -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"enabled": false}' \
+  "https://app.opngw.com/api/v1/tenants/$TENANT/email/domains/example.com"
+```
+
+```sh
+opngw email sending disable example.com            # asks first; --force does not
+opngw email sending enable example.com             # on again
+opngw email sending status example.com --drop-suppressed-recipients on
+opngw email sending list
+```
 
 ## Create a sending key
 
@@ -178,19 +214,26 @@ curl -X POST -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: applicati
 - `application_id` is optional and ties the key to one of your applications.
 - The response holds the key, `opngw_mail_…`, **once**. Store it as a secret of your application.
 
-The key reaches only the message endpoints of its tenant. Revoke it with
+The key reaches only the send and message endpoints of its tenant (`…/email/sending/send`,
+`…/email/sending/send_raw`, `…/email/messages`), not the suppression list. Revoke it with
 `DELETE …/email/keys/{id}`.
 
 ## Send a message
 
+The send API is Cloudflare's Email Sending API: a Cloudflare *account* is an opngw *tenant*, so
+`POST /accounts/{account_id}/email/sending/send` becomes
+`POST /api/v1/tenants/{tenant}/email/sending/send`
+([ADR-0117](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0117-email-sending-cloudflare-parity.md)).
+Code written for Cloudflare's REST API runs with the base URL and the credential changed:
+
 ```sh
-curl -X POST "https://app.opngw.com/api/v1/tenants/$TENANT/email/messages" \
+curl -X POST "https://app.opngw.com/api/v1/tenants/$TENANT/email/sending/send" \
   -H "authorization: Bearer $OPNGW_MAIL_KEY" \
   -H 'content-type: application/json' \
   -H 'idempotency-key: order-1042-confirmation' \
   -d '{
-    "from": "Shop <noreply@example.com>",
-    "to": ["mara@customer.example"],
+    "from": {"address": "noreply@example.com", "name": "Shop"},
+    "to": "mara@customer.example",
     "subject": "Your order 1042",
     "text": "Thanks for your order.",
     "html": "<p>Thanks for your order.</p>",
@@ -199,7 +242,7 @@ curl -X POST "https://app.opngw.com/api/v1/tenants/$TENANT/email/messages" \
 ```
 
 ```ts title="send.ts"
-const response = await fetch(`https://app.opngw.com/api/v1/tenants/${tenant}/email/messages`, {
+const response = await fetch(`https://app.opngw.com/api/v1/tenants/${tenant}/email/sending/send`, {
   method: "POST",
   headers: {
     authorization: `Bearer ${process.env.OPNGW_MAIL_KEY}`,
@@ -213,28 +256,55 @@ const response = await fetch(`https://app.opngw.com/api/v1/tenants/${tenant}/ema
     text: `Thanks for your order.`,
   }),
 })
-const message = await response.json() // { id, status: "queued", … }
+const { success, result, errors } = await response.json()
+// result: { message_id: "<…@example.com>", queued: [order.email], … }
 ```
+
+The body is Cloudflare's `EmailBuilder`:
 
 | Field | |
 | --- | --- |
-| `from` | `addr` or `Name <addr>`, on a verified domain and allowed for the key |
-| `to`, `cc`, `bcc` | Lists of addresses; at least one `to`, 50 recipients together. `bcc` never appears in the headers. |
-| `reply_to` | Optional address |
+| `from` | `"noreply@example.com"`, `"Shop <noreply@example.com>"` or `{"address", "name"}`; on a verified domain and allowed for the key |
+| `to`, `cc`, `bcc` | One address (string or object) or an array of them; at least one recipient in the three, at most 50 distinct addresses together. `bcc` never appears in the headers. |
+| `reply_to` | Optional address, string or object |
 | `subject` | 1–998 characters |
-| `text`, `html` | One or both; with both, mail clients pick the best part |
-| `headers` | Optional: `X-…`, `List-Unsubscribe`, `List-Unsubscribe-Post`, `In-Reply-To`, `References` |
+| `text`, `html` | One or both, not empty; with both, mail clients pick the best part |
+| `headers` | Optional custom headers, see [Limits and errors](#limits-and-errors) |
+| `attachments` | Optional, at most 32, see [Attachments and raw messages](#attachments-and-raw-messages) |
+| `unsubscribe` | opngw: `true` adds a one-click unsubscribe link for a single recipient ([Suppression list](#suppression-list)) |
 
-The answer is `202 Accepted` with the message's `id` and `status: "queued"`. The message itself
-(at most 1 MiB) is signed and delivered in the background. For attachments and raw MIME messages
-see [below](#attachments-and-raw-messages).
+Address objects also take `email` instead of `address` (the shape of the Workers binding), so a
+body built for either API works on both.
+
+The answer is `200` with Cloudflare's envelope:
+
+```json
+{
+  "success": true, "errors": [], "messages": [],
+  "result": {
+    "message_id": "<0193b2c4e5f64a7b8c9d0e1f2a3b4c5d@example.com>",
+    "delivered": [],
+    "queued": ["mara@customer.example"],
+    "permanent_bounces": [],
+    "suppressed_recipients": []
+  }
+}
+```
+
+`message_id` is the message's `Message-ID` header. opngw answers before delivery: it queues every
+message and delivers it in the background, so the accepted recipients are in `queued`, and
+`delivered` and `permanent_bounces` are always empty at send time (Cloudflare fills them only when
+its own delivery finished within the request). Delivery results arrive as
+[events and webhooks](#delivery-events-metrics-and-webhooks). `suppressed_recipients` lists the
+recipients dropped because they are suppressed, when the domain
+[drops them](#suppression-list) instead of failing.
 
 ### Idempotency
 
-Send an `Idempotency-Key` header (1–255 characters) to make retries safe: within 24 hours, the
-same request with the same key returns the first message with `200` and
-`Idempotent-Replayed: true` instead of sending again. The same key with a different request is
-`409 idempotency_conflict`.
+Send an `Idempotency-Key` header (1–255 characters, an opngw extension) to make retries safe:
+within 24 hours, the same request with the same key answers the first result again with
+`Idempotent-Replayed: true` instead of sending again. The same key with a different body is a
+`409` (code `10001`).
 
 ## Delivery status
 
@@ -242,6 +312,10 @@ same request with the same key returns the first message with `200` and
 curl -H "authorization: Bearer $OPNGW_MAIL_KEY" \
   "https://app.opngw.com/api/v1/tenants/$TENANT/email/messages/$MESSAGE"
 ```
+
+`$MESSAGE` is opngw's message id or the `message_id` of the send answer (the `Message-ID`,
+`<…@example.com>`, URL-encoded). This call and the list below are opngw's activity log;
+Cloudflare has no equivalent.
 
 | Status | Meaning |
 | --- | --- |
@@ -260,23 +334,65 @@ status.
 
 ## Limits and errors
 
-| Error | When |
+| Limit | Value |
 | --- | --- |
-| `401` | Missing, unknown or revoked key |
-| `403 from_not_allowed` | The key may not send from this address |
-| `422 domain_not_verified` | `from` is not on a verified sending domain of the tenant |
-| `422 recipient_suppressed` | A recipient is on the tenant's [suppression list](#suppression-list) |
-| `413 too_large` | The encoded message is larger than 1 MiB |
-| `429 rate_limited` | More than 60 messages per minute for the tenant; wait `Retry-After` seconds |
-| `429 queue_full` | 1000 messages of the tenant are still waiting |
-| `409 idempotency_conflict` | The idempotency key was used for a different request |
+| Message size | 25 MiB after encoding (requests may be twice that for base64 and JSON escaping) |
+| Recipients | 50: `to`, `cc` and `bcc` together |
+| Attachments | 32 |
+| Subject | 1–998 characters |
+| Rate | 60 messages per minute and tenant (short bursts up to that many) |
+| Queue | 1,000 messages of the tenant waiting |
+
+Custom `headers` follow Cloudflare's rules. Allowed are any `X-…` name (at most 100 bytes;
+`X-Opngw-…` is reserved) and `In-Reply-To`, `References`, `Thread-Index`, `Thread-Topic`,
+`List-Unsubscribe` (`<https://…>` and/or `<mailto:…>` only), `List-Unsubscribe-Post` (exactly
+`List-Unsubscribe=One-Click`, with an HTTPS `List-Unsubscribe`), `List-Id`, `List-Archive`,
+`List-Help`, `List-Owner`, `List-Post`, `List-Subscribe`, `Precedence` (`bulk`, `list`, `junk`),
+`Auto-Submitted`, `Content-Language`, `Keywords`, `Comments`, `Importance` (`high`, `normal`,
+`low`), `Priority` (`normal`, `non-urgent`, `urgent`), `Sensitivity` (`personal`, `private`,
+`company-confidential`), `Organization`, `Require-Recipient-Valid-Since`, `Expires`, `Reply-By`,
+`Archived-At` and `OTP-Token`. `From`, `To`, `Cc`, `Bcc`, `Subject` and `Reply-To` belong in the
+fields of the body; headers opngw sets itself (`Date`, `Message-ID`, `Content-Type`,
+`DKIM-Signature`, …) and any other name are refused. Values are UTF-8, 1–2,048 bytes, without line
+breaks; all custom headers together at most 16 KB and at most 20 of them not `X-…`. One header
+that breaks a rule refuses the whole message.
+
+Errors use Cloudflare's envelope with its numeric codes; opngw adds `detail`, the reason for
+people:
+
+```json
+{
+  "success": false,
+  "errors": [{
+    "code": 10205,
+    "message": "email.sending.error.email.recipient_suppressed",
+    "detail": "on the suppression list: mara@customer.example"
+  }],
+  "messages": [], "result": null
+}
+```
+
+| HTTP | Code | When |
+| --- | --- | --- |
+| `400` | `10001` | Malformed body, a bad address, no `text` or `html`, the subject, more than 50 recipients or 32 attachments, a header rule |
+| `400` | `10200` | The message is larger than 25 MiB (or the installation's lower limit) |
+| `400` | `10202` | A raw message is unreadable or has no `From` |
+| `400` | `10205` | A recipient is on the [suppression list](#suppression-list) |
+| `401` | `10101` | Missing, unknown or revoked key |
+| `403` | `10102` | The key may not send from this address, or the member lacks the permission |
+| `403` | `10203` | Sending is [turned off](#turn-sending-off-and-on) for the domain |
+| `403` | `10204` | The `from` domain is not a sending domain of the tenant |
+| `409` | `10206` | The domain is added, but its DNS records are not verified yet |
+| `409` | `10001` | The idempotency key was used for a different body |
+| `429` | `10004` | More than 60 messages per minute, or 1,000 messages waiting; wait `Retry-After` seconds |
+| `500` | `10002` | Unexpected error |
 
 Every send is in the tenant's audit log as `email.send`, with the From address, the number of
 recipients and the size, never the subject or the content.
 
 ## Send from an application: the email binding
 
-An application sends without holding a key through an `email` binding, like Cloudflare's
+An application sends without holding a key through an `email` binding, Cloudflare's
 `send_email` binding. Declare it in the manifest:
 
 ```yaml title="opngw.yaml"
@@ -297,29 +413,37 @@ Without any field the binding sends to anyone, from any verified domain of the t
 deployment generates the environment's email token; only the runner's bindings proxy holds it,
 no component sees it. Each list holds at most 100 entries.
 
-Send a structured message, or a raw MIME message you built yourself:
+`send` takes Cloudflare's message builder (`from`, `to`, `cc`, `bcc`, `replyTo`, `subject`,
+`text`, `html`, `headers`, `attachments`) or a raw MIME message, and answers `{ messageId }`.
+Workers code that sends through a `send_email` binding runs unchanged:
 
 ```ts example
-import { email } from "@opngw/sdk"
+import { email, EmailSendError } from "@opngw/sdk"
 import { EmailMessage } from "cloudflare:email" // in isolates (Workers projects)
 
 const mail = email("mail") // in an isolate: env.mail
 
-const sent = await mail.send({
-  from: "Shop <noreply@example.com>",
-  to: "ops@example.com",
-  subject: "Disk almost full",
-  text: "Volume data is at 91 %.",
-  html: "<p>Volume <b>data</b> is at 91 %.</p>",
-  attachments: [{ filename: "usage.csv", content: csv, contentType: "text/csv" }],
-  idempotencyKey: `disk-alert-${day}`,
-})
-console.log(sent.id, sent.status) // "…", "queued"
+try {
+  const { messageId } = await mail.send({
+    from: { email: "noreply@example.com", name: "Shop" },
+    to: "ops@example.com",
+    subject: "Disk almost full",
+    text: "Volume data is at 91 %.",
+    html: "<p>Volume <b>data</b> is at 91 %.</p>",
+    attachments: [
+      { content: csv, filename: "usage.csv", type: "text/csv", disposition: "attachment" },
+    ],
+    idempotencyKey: `disk-alert-${day}`, // opngw
+  })
+  const { status, events } = await mail.status(messageId) // opngw: "queued", "sent", …
+} catch (e) {
+  if (e instanceof EmailSendError && e.code === "E_RATE_LIMIT_EXCEEDED") {
+    // wait e.retryAfter seconds, then try again
+  }
+}
 
-// Workers code runs unchanged: Cloudflare's EmailMessage is sent as a raw message.
+// A raw MIME message: Cloudflare's EmailMessage, sent as it is.
 await env.mail.send(new EmailMessage("noreply@example.com", "ops@example.com", rawMime))
-
-const status = await mail.status(sent.id) // { status: "sent", events: [...] }
 ```
 
 ```go example
@@ -327,84 +451,150 @@ mail, err := env.Email("mail")
 if err != nil {
     return err
 }
-sent, err := mail.Send(ctx, &opngw.OutgoingEmail{
-    From:    "Shop <noreply@example.com>",
-    To:      []string{"ops@example.com"},
+sent, err := mail.Send(ctx, &opngw.EmailMessageBuilder{
+    From:    opngw.EmailAddress{Email: "noreply@example.com", Name: "Shop"},
+    To:      opngw.Addresses("ops@example.com"),
     Subject: "Disk almost full",
     Text:    "Volume data is at 91 %.",
-    Attachments: []opngw.OutgoingAttachment{
-        {Filename: "usage.csv", Content: csv, ContentType: "text/csv"},
+    HTML:    "<p>Volume <b>data</b> is at 91 %.</p>",
+    Attachments: []opngw.Attachment{
+        {Content: csv, Filename: "usage.csv", Type: "text/csv"},
     },
-    IdempotencyKey: "disk-alert-" + day,
+    IdempotencyKey: "disk-alert-" + day, // opngw
 })
-if errors.Is(err, opngw.ErrRateLimited) {
-    var e *opngw.Error
-    errors.As(err, &e)
+var e *opngw.Error
+if errors.As(err, &e) && e.Code == "E_RATE_LIMIT_EXCEEDED" {
     time.Sleep(e.RetryAfter) // then try again
+} else if err != nil {
+    return err
 }
 
-// A raw MIME message you built yourself; From must be the address of its From header.
-_, err = mail.SendRaw(ctx, "noreply@example.com", []string{"ops@example.com"}, rawMime)
+// A raw MIME message; From must be the address of its From header.
+_, err = mail.Send(ctx, &opngw.RawEmail{From: "noreply@example.com", To: []string{"ops@example.com"}, Raw: rawMime})
 
-status, err := mail.Status(ctx, sent.ID) // status.Status, status.Events
+status, err := mail.Status(ctx, sent.MessageID) // opngw: status.Status, status.Events
 ```
 
 ```py example
-from opngw import OutgoingAttachment, OutgoingEmail, RateLimitedError, RawEmail
+from opngw import Attachment, EmailAddress, EmailMessageBuilder, EmailSendError, RawEmail
 
 mail = env.email("mail")
 
-sent = mail.send(OutgoingEmail(
-    from_="Shop <noreply@example.com>",
-    to="ops@example.com",
-    subject="Disk almost full",
-    text="Volume data is at 91 %.",
-    attachments=[OutgoingAttachment(filename="usage.csv", content=csv, content_type="text/csv")],
-    idempotency_key=f"disk-alert-{day}",
-))
+try:
+    sent = mail.send(EmailMessageBuilder(
+        from_=EmailAddress("noreply@example.com", "Shop"),
+        to="ops@example.com",
+        subject="Disk almost full",
+        text="Volume data is at 91 %.",
+        html="<p>Volume <b>data</b> is at 91 %.</p>",
+        attachments=[Attachment(csv, "usage.csv", "text/csv")],
+        idempotency_key=f"disk-alert-{day}",  # opngw
+    ))
+except EmailSendError as e:
+    if e.code != "E_RATE_LIMIT_EXCEEDED":
+        raise
+    ...  # wait e.retry_after seconds, then try again
 
 # A raw MIME message; send_raw(from_, to, raw) does the same.
 mail.send(RawEmail(from_="noreply@example.com", to="ops@example.com", raw=raw_mime))
 
-status = mail.status(sent.id)  # status.status, status.events
+status = mail.status(sent.message_id)  # opngw: status.status, status.events
 ```
 
 ```rs example
-use opngw::{OutgoingAttachment, OutgoingEmail, RawEmail};
+use opngw::{Attachment, EmailAddress, EmailMessageBuilder, RawEmail};
 
 let mail = env.email("mail")?;
 
-let sent = mail
+let sent = match mail
     .send(
-        OutgoingEmail::new("Shop <noreply@example.com>", ["ops@example.com"], "Disk almost full")
+        EmailMessageBuilder::new(EmailAddress::named("noreply@example.com", "Shop"), "Disk almost full")
+            .to("ops@example.com")
             .text("Volume data is at 91 %.")
-            .attachment(OutgoingAttachment::new("usage.csv", csv).content_type("text/csv"))
-            .idempotency_key(format!("disk-alert-{day}")),
+            .html("<p>Volume <b>data</b> is at 91 %.</p>")
+            .attachment(Attachment::new(csv, "usage.csv", "text/csv"))
+            .idempotency_key(format!("disk-alert-{day}")), // opngw
     )
-    .await?;
+    .await
+{
+    Ok(sent) => sent, // sent.message_id: "<…@example.com>"
+    Err(e) if e.code() == "E_RATE_LIMIT_EXCEEDED" => {
+        // wait e.retry_after(), then try again
+        return Err(e);
+    }
+    Err(e) => return Err(e),
+};
 
 // A raw MIME message; From must be the address of its From header.
 mail.send(RawEmail::new("noreply@example.com", ["ops@example.com"], raw_mime))
     .await?;
 
-let status = mail.status(&sent.id).await?; // status.status, status.events
+let status = mail.status(&sent.message_id).await?; // opngw: status.status, status.events
 ```
 
+Addresses are a string or an address with `email` and `name`; `to`, `cc` and `bcc` take one
+address or a list. Attachment content is bytes, or a string that is base64 already. `status`
+takes the `messageId` (or opngw's id). opngw's extras are the idempotency key, `unsubscribe` and
+`status`.
+
 The binding goes through the same checks as the API: a verified From domain, the binding's
-senders and destinations (`403 from_not_allowed`, `403 destination_not_allowed`), the
-suppression list, the rate and queue limits. The SDKs raise them as a rejected error
-(`from_not_allowed`, `destination_not_allowed`, `domain_not_verified`, `recipient_suppressed`)
-or a rate-limited error with the `Retry-After` seconds (`rate_limited`, `queue_full`). In the
-local dev runtime the binding applies the same limits and writes every message as an `.eml`
-file.
+senders and destinations, the suppression list, the header rules, the size, rate and queue limits.
+A refusal is an error whose code is Cloudflare's:
+
+| Code | When |
+| --- | --- |
+| `E_VALIDATION_ERROR` | The message is malformed (a bad address, no `text` or `html`, the subject), or the idempotency key was used for a different message |
+| `E_FIELD_MISSING` | A raw message has no `From` |
+| `E_TOO_MANY_RECIPIENTS`, `E_TOO_MANY_ATTACHMENTS` | More than 50 recipients or 32 attachments |
+| `E_CONTENT_TOO_LARGE` | The message is larger than 25 MiB |
+| `E_HEADER_NOT_ALLOWED`, `E_HEADER_USE_API_FIELD`, `E_HEADER_VALUE_INVALID`, `E_HEADER_VALUE_TOO_LONG`, `E_HEADER_NAME_INVALID`, `E_HEADERS_TOO_LARGE`, `E_HEADERS_TOO_MANY` | A [header rule](#limits-and-errors) |
+| `E_SENDER_NOT_VERIFIED` | The binding may not send from this address |
+| `E_RECIPIENT_NOT_ALLOWED` | The binding may not send to a recipient |
+| `E_RECIPIENT_SUPPRESSED` | A recipient is on the suppression list |
+| `E_SENDER_DOMAIN_NOT_AVAILABLE` | The `from` domain is not a sending domain of the tenant, or sending is turned off for it |
+| `E_EMAIL_SENDING_NOT_READY` | The domain's DNS records are not verified yet |
+| `E_SENDER_DOMAIN_NOT_CONFIGURED` | Email sending is not set up on the installation |
+| `E_RATE_LIMIT_EXCEEDED` | Rate or queue limit; the error carries the `Retry-After` seconds |
+| `E_INTERNAL_SERVER_ERROR` | Unexpected error |
+
+The SDKs raise them as `EmailSendError` (TypeScript and Python, `code` and
+`retryAfter`/`retry_after`), an `*opngw.Error` in the category `opngw.ErrEmail` (Go, `Code`,
+`RetryAfter`; `E_RATE_LIMIT_EXCEEDED` also matches `opngw.ErrRateLimited`) or an `Error` of
+`ErrorKind::Email` (Rust, `code()`, `retry_after()`). A message that does not match the interface
+(no recipient, an attachment without `filename` or `type`) fails before any request: a `TypeError`
+without a code in TypeScript and Python, `ErrInvalid` in Go, `ErrorKind::Invalid` in Rust. In the
+local dev runtime the binding applies the same checks and codes and writes every message as an
+`.eml` file.
 
 ## Attachments and raw messages
 
-The send API takes up to 20 `attachments` (`filename`, base64 `content`, `content_type`, and
-`disposition: "inline"` with a `content_id` for images the HTML shows as `cid:`). A raw message
-is `{"from", "to", "raw"}` with the whole MIME message in base64 and nothing else: `from` must be
-the address of its `From` header. opngw removes `Bcc`, `Return-Path` and old `DKIM-Signature`
-fields, adds `Message-ID` and `Date` if they are missing, and signs the rest as it is.
+`attachments` holds up to 32 entries of Cloudflare's shape: `content` (base64), `filename`,
+`type` (the media type) and `disposition`, either `"attachment"` or `"inline"` with a
+`content_id` for images the HTML shows as `cid:`:
+
+```json
+"attachments": [
+  { "content": "iVBORw0KGgo…", "filename": "logo.png", "type": "image/png",
+    "disposition": "inline", "content_id": "logo" },
+  { "content": "JVBERi0xLjcK…", "filename": "invoice.pdf", "type": "application/pdf",
+    "disposition": "attachment" }
+]
+```
+
+A raw MIME message you built yourself goes to `send_raw`, Cloudflare's `SendRawRequest`: `from`
+and `recipients` are the envelope, `mime_message` the message as text (not base64), nothing else:
+
+```sh
+curl -X POST "https://app.opngw.com/api/v1/tenants/$TENANT/email/sending/send_raw" \
+  -H "authorization: Bearer $OPNGW_MAIL_KEY" -H 'content-type: application/json' \
+  -d "$(jq -n --rawfile mime message.eml \
+        '{from: "noreply@example.com", recipients: ["ops@example.com"], mime_message: $mime}')"
+```
+
+`from` must be the address of the message's `From` header. The answer, limits and errors are those
+of `send`, except the header rules, which a raw message is not held to: opngw removes `Bcc`,
+`Return-Path` and old `DKIM-Signature` fields, adds `Message-ID` and `Date` if they are missing,
+and signs the rest as it is.
 
 ## SMTP submission
 
@@ -425,40 +615,85 @@ curl -X POST "https://app.opngw.com/api/v1/tenants/$TENANT/email/keys" \
 | Authentication | `PLAIN` or `LOGIN`, only after TLS |
 | Username / password | `smtp_username` / the key |
 
-The message goes through the same checks, limits and audit as the HTTPS API; the SMTP answer
-names the refusal (`550 5.7.1` sender not allowed, `550 5.1.1` suppressed recipient, `451 4.7.0`
-rate limit, `552 5.3.4` too large). `smtp.opngw` is never a public MX: it resolves only inside
+The message goes through the same checks, limits and audit as the HTTPS API, and follows the
+domain's setting for suppressed recipients; the SMTP answer names the refusal (`550 5.7.1` sender
+not allowed, `550 5.1.1` suppressed recipient, `451 4.7.0` rate limit, `552 5.3.4` too large,
+`452 4.5.3` too many recipients). `smtp.opngw` is never a public MX: it resolves only inside
 opngw. Until your installation runs opngw's internal DNS, your operator gives you the host to
 use instead.
 
 ## Suppression list
 
-Bounces, complaints and one-click unsubscribes put an address on the tenant's suppression list
-automatically, as Cloudflare's Email Service does. A send to a suppressed address fails at once
-with `422 recipient_suppressed` instead of hurting the domain's reputation:
+Bounces, complaints and one-click unsubscribes put an address on the suppression list
+automatically, as Cloudflare's Email Service does, so a send to it does not hurt the domain's
+reputation. Like Cloudflare, each entry has a **scope**: `{"type": "account"}` covers every
+sending domain of the tenant, `{"type": "sending_domain", "value": "mail.example.com"}` only
+messages from that domain (exactly that name: `example.com` does not cover `mail.example.com`).
+
+| Cause | Reason | Scope | Expires (`expires_at`) |
+| --- | --- | --- | --- |
+| Mailbox or domain does not exist (`5.1.1`, `5.1.2`, `5.1.10` null MX …) | `hard_bounce` | sending domain | never |
+| Recipient still unavailable after 5 days of retries | `hard_bounce` | sending domain | never |
+| Another permanent failure about the address (`5.x.x`) | `hard_bounce` | sending domain | after 7 days |
+| Mailbox full (`5.2.2`, `4.2.2`) | `soft_bounce` | sending domain | after 24 hours |
+| Message too large (`5.3.4`), policy or content (`5.7.x`) | not suppressed: about the message | | |
+| Spam complaint (feedback report) | `complaint` | sending domain | never |
+| One-click unsubscribe | `manual`, note `one-click unsubscribe` | account | never |
+| Added by you | `manual` | account unless you give one | as you set it |
+| Added by the installation's operator | `policy` (`read_only`) | as set | as set |
+
+A recipient is checked against the `account` entries and the entries of the message's `from`
+domain, at send time and again before each delivery attempt. An expired entry no longer
+suppresses; a new bounce only ever extends an entry. Send `"unsubscribe": true` with a message to
+a single recipient and opngw adds a one-click unsubscribe link (RFC 8058, `List-Unsubscribe` and
+`List-Unsubscribe-Post`); a click in the mail client suppresses the address.
+
+What a suppressed recipient does to a send is a setting of each sending domain,
+`drop_suppressed_recipients`:
+
+- **Off** (the default): the send fails with `10205` (`E_RECIPIENT_SUPPRESSED`).
+- **On**: suppressed recipients are removed (one `suppressed` event each) and listed in the
+  answer's `suppressed_recipients`, and the rest is sent; if nobody remains, `10205`.
 
 ```sh
-curl -H "authorization: Bearer $OPNGW_TOKEN" \
-  "https://app.opngw.com/api/v1/tenants/$TENANT/email/suppressions?reason=hard_bounce"
-curl -X POST ".../email/suppressions" -d '{"address": "someone@example.org"}'   # by hand
-curl -X DELETE ".../email/suppressions/someone@example.org"                     # send again
+curl -X PATCH -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"drop_suppressed_recipients": true}' \
+  "https://app.opngw.com/api/v1/tenants/$TENANT/email/domains/example.com"
 ```
 
-| Cause | Reason | Expires (`expires_at`) |
-| --- | --- | --- |
-| Mailbox or domain does not exist (`5.1.1`, `5.1.2`, `5.1.10` null MX …) | `hard_bounce` | never |
-| Recipient still unavailable after 5 days of retries | `hard_bounce` | never |
-| Another permanent failure about the address (`5.x.x`) | `hard_bounce` | after 7 days |
-| Mailbox full (`5.2.2`, `4.2.2`) | `soft_bounce` | after 24 hours |
-| Message too large (`5.3.4`), policy or content (`5.7.x`) | not suppressed: about the message | |
-| Spam complaint (feedback report) | `complaint` | never |
-| One-click unsubscribe, added by hand | `unsubscribe`, `manual` | never |
+### Manage suppressions
 
-Each entry names the message that caused it. An expired entry no longer suppresses and leaves
-the list; a new bounce only ever extends an entry. Remove an entry with `DELETE` once the
-recipient opts in again. Send `"unsubscribe": true` with a message to a single recipient and opngw adds a
-one-click unsubscribe link (RFC 8058, `List-Unsubscribe` and `List-Unsubscribe-Post`); a click in
-the mail client suppresses the address.
+The suppression API is Cloudflare's, for members (sessions and management tokens), not sending
+keys, under `/api/v1/tenants/{tenant}/email/sending/suppressions`:
+
+```sh
+S="https://app.opngw.com/api/v1/tenants/$TENANT/email/sending/suppressions"
+curl -H "authorization: Bearer $OPNGW_TOKEN" "$S?reason=hard_bounce&scope_type=sending_domain&scope_value=example.com"
+curl -X POST "$S" -d '{"email": "someone@example.org", "note": "asked by phone"}'      # account-wide
+curl -X POST "$S" -d '{"email": "someone@example.org",
+                      "scope": {"type": "sending_domain", "value": "example.com"},
+                      "expires_at": "2027-01-01T00:00:00Z"}'
+curl -X PATCH "$S/$ID" -d '{"expires_at": null, "note": ""}'                          # permanent, no note
+curl -X DELETE "$S/$ID"                                                                # send again
+curl -X POST "$S/bulk" -d '{"items": [{"email": "a@example.org"}, {"email": "b@example.org"}]}'
+```
+
+| Call | |
+| --- | --- |
+| `GET suppressions` | Newest first, 100 per page (`per_page` up to 1,000, `cursor` from `result_info.next_cursor`); filters `email`, `reason`, `scope_type`, `scope_value` (needs `scope_type=sending_domain`) and `search` (an exact address, or `user@` for that user on every domain) |
+| `GET suppressions/{id}` | One entry |
+| `POST suppressions` | `{email, scope?, note?, expires_at?}` → `{id, scope}`; the scope defaults to `account`; an existing entry of the address and scope is replaced (reason `manual`) |
+| `PATCH suppressions/{id}` | `{note?, expires_at?}` → the entry; `expires_at: null` makes it permanent, `note: ""` clears the note; the scope cannot change (`scope_immutable`) |
+| `DELETE suppressions/{id}` | → `{id, scope}` |
+| `POST suppressions/bulk` | `{items: [...]}`, at most 1,000 items and 10 imports a minute → counts (`total`, `processed`, `deduplicated`, `invalid`, `skipped`, `errors`) and one result per item (`index`, `status`, `id`, `error`) |
+
+An entry has `id`, `email`, `reason` (`manual`, `complaint`, `hard_bounce`, `soft_bounce`,
+`policy`), `scope`, `note` (up to 1,000 characters), `created_at`, `expires_at` (`null`: never)
+and `read_only`; opngw adds `detail` (the delivery diagnostic) and `message_id` (the message that
+caused it). Read-only `policy` entries cannot be changed or deleted (`403`). Scope values are
+lowercased without a trailing dot, letters, digits, `.`, `-` and `_` (else `invalid_scope_value`).
+Validation errors are `400` with code `10001` and Cloudflare's code word (`invalid_scope_value`,
+`scope_value_requires_type`, `scope_immutable`) as `message`.
 
 ## Delivery events, metrics and webhooks
 
@@ -487,6 +722,16 @@ Each request carries `x-opngw-signature: t=<unix time>,v1=<hex>`, the HMAC-SHA-2
 `<t>.<body>` with the secret, and `x-opngw-event-id`. Answer with a `2xx`; otherwise opngw tries
 again after 1 and 5 minutes, then 30 minutes, 2, 6 and 12 hours. `POST …/webhooks/{id}/test`
 sends a test event.
+
+### Bounce notices
+
+Like Cloudflare, a hard bounce also tells the sender: when recipients of a message bounce, opngw
+mails one notice to the message's `from` address, from
+`Mail Delivery System <mailer-daemon@<your-domain>>`, signed with the domain's DKIM key, with the
+subject `Undelivered Mail Returned to Sender`. It names each bounced recipient with the
+diagnostic and the original `Message-ID`, never the content. A notice is an ordinary queued
+message with events (it does not count against the rate limit); a notice never causes another
+notice, and none is sent while the sender address is suppressed for that domain.
 
 ## Automatic DNS
 
@@ -766,12 +1011,33 @@ DMARC, TLS and the size. Subjects, headers and contents are never stored.
 | `452 4.5.3` | More than 50 recipients in one message |
 | `421 4.7.0` | Too many messages (30 a minute) or connections from one address |
 
+## Deprecated endpoints
+
+The endpoints of the first sending API keep working until opngw 0.3.0, when they are removed.
+They answer with `Deprecation: true` and a `Link: <…>; rel="successor-version"` header naming the
+replacement:
+
+| Deprecated | Use instead |
+| --- | --- |
+| `POST /api/v1/tenants/{tenant}/email/messages` (`202` and the message, `{"error": …}` with string codes, a `raw` field) | `POST …/email/sending/send` and `…/email/sending/send_raw` |
+| `GET`, `POST …/email/suppressions`, `DELETE …/email/suppressions/{address}` | `…/email/sending/suppressions` |
+| The bindings API's `POST …/email/{name}/messages` | `…/email/{name}/send` and `…/email/{name}/send_raw` (the SDKs use them) |
+
+The old send endpoint now has the new limits (25 MiB, 50 recipients, 32 attachments, the header
+rules) and also takes attachments with `type` and address objects. The old suppression list shows
+every entry; adding one creates a `manual` `account` entry, and deleting an address removes all of
+its entries that are not read-only. The SDKs' previous message type (`OutgoingEmail`) is deprecated
+the same way. `GET …/email/messages` and `…/email/messages/{id}` are not deprecated: they are
+opngw's activity log.
+
 ## Self-hosted installations
 
 > [!NOTE]
 > **Self-hosting:** email sending needs `[email]` in `control.toml`; opngw delivers itself (its own
 > MTA, which needs open outbound port 25 and reverse DNS for its addresses) or through an upstream
-> relay; without `[email]` the email endpoints answer `503`. See
+> relay; without `[email]` the email endpoints answer `503` (the send API `403`, code `10105`,
+> `E_SENDER_DOMAIN_NOT_CONFIGURED` in a binding). The operator may set lower message size and
+> recipient limits and turn bounce notices off. See
 > [Configuration](../self-hosting/configuration.md#email-sending).
 > Receiving needs `[email.routing]` and edges that listen on port 25; see
 > [Configuration](../self-hosting/configuration.md#email-routing).

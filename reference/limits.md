@@ -1,7 +1,7 @@
 ---
 title: Limits
 description: Size, count and time limits of applications, routes, data services and the registry.
-updated: 2026-12-04
+updated: 2026-12-05
 audience: [developers, operators]
 tags: [reference, limits, quotas]
 ---
@@ -68,6 +68,24 @@ These limits are built into opngw. Some can be changed by the operator; the page
 | Storage per tenant | operator setting (`[hosting] storage_quota_bytes`); none by default |
 | Pooled PostgreSQL connections | 10 per environment, binding and role on each host; clients wait up to 10 seconds |
 | Backups and point-in-time restore | seven days |
+
+## Email sending
+
+| What | Limit |
+| --- | --- |
+| Message size | 25 MiB after encoding (an installation may set less) |
+| Recipients per message | 50, `to`, `cc` and `bcc` together (an installation may set less) |
+| Attachments per message | 32 |
+| Subject | 1–998 characters |
+| Custom headers | values up to 2,048 bytes, 16 KB together, at most 20 that are not `X-…` |
+| Send rate | 60 messages per minute and tenant (operator setting) |
+| Waiting messages | 1,000 per tenant (operator setting) |
+| Idempotency keys | 1–255 characters, kept 24 hours |
+| Suppressions | 100 per page by default, 1,000 at most; bulk import 1,000 items, 10 imports per minute; notes up to 1,000 characters |
+| Sending domains | 100 per tenant |
+| `allowed_from` of a sending key | 20 entries |
+| Delivery retries | up to 5 days |
+| Message log | 30 days |
 
 ## Registry and CLI
 

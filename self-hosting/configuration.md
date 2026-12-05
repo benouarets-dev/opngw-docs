@@ -277,8 +277,9 @@ helo = "mta.example.com"            # EHLO name: the PTR name of every source ad
 # return_path = "opngw-bounce"      # label of each domain's envelope-sender subdomain
 # rate_per_minute = 60              # messages per tenant and minute
 # queue_limit = 1000                # messages per tenant waiting
-# max_message_bytes = 1048576       # at most 5 MiB
-# max_recipients = 50               # to, cc and bcc together, at most 100
+# max_message_bytes = 26214400      # 25 MiB, the default and the most (at least 1 KiB)
+# max_recipients = 50               # to, cc and bcc together; the default and the most
+# bounce_notices = true             # mail the sender when recipients hard-bounce
 
 [email.delivery]
 mode = "direct"
@@ -404,6 +405,17 @@ MX at its return path pointing at the edges, and the control plane turns the rep
 and suppressions. Without routing the status of a message stays `sent`. One-click unsubscribe
 links point at the control plane's `public_origin` (`/api/v1/email/unsubscribe`), which must be
 reachable from the internet.
+
+A hard bounce also mails a notice to the sender address, as Cloudflare's Email Service does
+([ADR-0117 §8](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0117-email-sending-cloudflare-parity.md)):
+from `mailer-daemon@<sending domain>`, naming the bounced recipients, never the content.
+`bounce_notices = false` turns these notices off.
+
+`max_message_bytes` and `max_recipients` may only lower Cloudflare's limits (25 MiB, 50
+recipients); larger values are refused at start. The suppression list moved to per-domain scopes
+with opngw ADR-0117: on the first start after the update, existing entries move over by
+themselves (bounces and complaints to the sending domain of their message, manual entries and
+unsubscribes to the whole tenant).
 
 ## Email routing
 
