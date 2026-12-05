@@ -17,6 +17,13 @@ The dry run is `POST /api/v1/tenants/{tenant}/applications/translate`.
 (Wrangler's order), plus `package.json` (framework detection) and the names in
 `.dev.vars.example` (never values).
 
+A directory with only `cloudflare.config.ts` (the `cf` CLI's configuration, used by new vinext
+projects) is evaluated by its own build, as Wrangler and vinext evaluate it: the Cloudflare Vite
+plugin writes the Wrangler configuration, the build prints it, and the deployment translates it
+before it creates anything. Until the build ran, the dry run answers a provisional manifest
+(`deferred: true`); give the build's output as `build_output` to get the final one. A project
+without Vite needs a `wrangler.jsonc` (diagnostic [`cloudflare_config_ts`](#cloudflare_config_ts)).
+
 ## Keys
 
 | Wrangler | opngw |
@@ -33,9 +40,14 @@ The dry run is `POST /api/v1/tenants/{tenant}/applications/translate`.
 | `kv_namespaces` | `kind: kv` resource |
 | `r2_buckets` | `kind: bucket` resource |
 | `queues.producers` / `queues.consumers` | `kind: queue` resource / `triggers.queues` |
-| `durable_objects.bindings`, `migrations` | `kind: durable_object` resource (SQLite-backed) |
+| `durable_objects.bindings`, `migrations` | `kind: durable_object` resource (SQLite-backed); a class renamed by `renamed_classes` (or `transferred_classes` from the Worker itself) keeps its objects (`storage_class`) |
 | `workflows` | a `kind: workflow` component running the class, and a `kind: workflow` resource |
-| `services` | `kind: service` resource: the application named `service`, component `worker` |
+| `services` | `kind: service` resource: the application named `service`, component `worker`; `entrypoint` names the `WorkerEntrypoint` class requests and RPC calls reach |
+| `version_metadata` | `{ id, tag, timestamp }`: the deployment's id and creation time, tag empty |
+| `ratelimits` | `limit({ key })` → `{ success }`: `simple.limit` per `simple.period` (10 or 60 s) and key, counted per isolate as Cloudflare counts per location |
+| `secrets_store_secrets` | the application secret named `secret_name`; `await env.X.get()` answers it |
+| `analytics_engine_datasets` | a SQLite database `analytics-<dataset>` with a table `<dataset>` in Analytics Engine's columns (`timestamp`, `index1`, `blob1`…`blob20`, `double1`…`double20`, `_sample_interval`); `writeDataPoint` appends after the response |
+| `mtls_certificates` | fetches present the certificate of the secrets `<BINDING>_MTLS_CERT` and `<BINDING>_MTLS_KEY` (PEM chain and key) |
 | `send_email` (`name`, `destination_address`, `allowed_destination_addresses`, `allowed_sender_addresses`) | `kind: email` resource named after `name`, the address fields as they are (opngw's email binding) |
 | `images` (`binding`) | a pass-through Images binding: `info()` reads format and size, `output()` returns the image unchanged (warning `images_passthrough`) |
 | `hyperdrive` | `kind: postgres` resource (an instance of the environment), workerd's hyperdrive binding |
@@ -44,12 +56,23 @@ The dry run is `POST /api/v1/tenants/{tenant}/applications/translate`.
 
 Binding names stay as written (`env.DB`): each resource carries `binding:`.
 
+At run time the bindings follow Cloudflare's APIs, including R2 multipart uploads, RPC to a
+service binding's `WorkerEntrypoint` (values as JSON can carry them: no functions, `RpcTarget`
+stubs or streams), and the Cache API (`caches.default`, `caches.open()`: one cache per
+environment in the runner's memory, Cloudflare's rules for what is stored and for how long,
+ranges and conditional matches; a cache may drop entries at any time). D1's `dump()` rejects with
+`D1_DUMP_ERROR`, as on Cloudflare.
+
 ## Frameworks
 
 opngw runs the framework's own build, then Wrangler packs the output: vinext, Next.js (OpenNext:
 `opennextjs-cloudflare build`), Astro, SvelteKit, Nuxt, Analog and SolidStart (Nitro preset
 `cloudflare_module`), React Router, Remix, TanStack Start, RedwoodSDK, Qwik, Angular, Waku, Vike,
 Hono, Vite single-page apps, Docusaurus, Gatsby. Any other project runs its `build` script.
+
+Angular's Cloudflare template allows only `localhost` (`AngularAppEngine({ allowedHosts:
+['localhost'] })`), and `@angular/ssr` answers 400 for every other host — on Cloudflare's
+`workers.dev` as on opngw. List your hosts in `angular.json` (`security.allowedHosts`).
 
 ## Diagnostics
 
@@ -65,11 +88,13 @@ Neither `opngw.yaml` nor a Wrangler file is in the directory. Check the applicat
 
 <a id="cloudflare_config_ts"></a>
 
-### cloudflare_config_ts (error)
+### cloudflare_config_ts (info, or error from the build)
 
 The directory has only `cloudflare.config.ts` (the configuration of Cloudflare's `cf` CLI, used by
-new vinext projects). opngw cannot run TypeScript to read it yet; add a `wrangler.jsonc` with the
-same Worker next to it.
+new vinext projects): the build evaluates it and the deployment translates what the build wrote
+(info). The build fails with this code when it wrote no Wrangler configuration — a `cf` project
+without the Cloudflare Vite plugin; add a `wrangler.jsonc` with the same Worker next to it. The
+deployment fails with it when the build's output lacks the configuration.
 
 <a id="invalid_config"></a>
 
@@ -108,11 +133,22 @@ The date is newer than opngw's workerd; the Worker runs with the behaviour of wo
 
 ### unsupported_binding (error)
 
-The binding has no opngw equivalent: `ai`, `vectorize`, `browser`,
-`analytics_engine_datasets`, `dispatch_namespaces`, `mtls_certificates`, `pipelines`,
-`secrets_store_secrets`, `ratelimits`, `containers`, `version_metadata`,
-`worker_loaders`, `vpc_services`, `media`, `tail_consumers`, `unsafe`. The message says what to use
-instead.
+The binding has no opngw equivalent yet. The message names the ROADMAP item that adds it (all
+planned for v0.2.0) and what to use until then:
+
+| Key | Planned |
+| --- | --- |
+| `ai` | an `ai` binding with an AI gateway to your own provider keys (M30) |
+| `vectorize` | a Vectorize-compatible binding on pgvector (M31); until then pgvector through `hyperdrive` |
+| `browser` | Browser Run (M28) |
+| `media` | Images and Stream (M30) |
+| `vpc_services` | tunnels and backbone (M29); until then a service binding to an opngw application |
+| `containers` | container instances behind Durable Objects (M23); until then a component in `opngw.yaml` |
+| `dispatch_namespaces` | Workers for Platforms (M23) |
+| `worker_loaders` | Worker Loaders (M23) |
+| `pipelines` | Pipelines into R2 as Iceberg tables (M23); until then a queue |
+| `tail_consumers` | tail Workers on the live logs (M23); until then `opngw logs` |
+| `unsafe` | — (Cloudflare internals) |
 
 <a id="service_worker_format"></a>
 
@@ -151,14 +187,16 @@ the application that exports it.
 
 ### durable_object_migration (error)
 
-`renamed_classes` and `transferred_classes`: the storage cannot follow a class to a new name yet.
+`transferred_classes` from another Worker (`from_script`): its objects belong to that
+application's storage on opngw, and moving them between applications is planned (ROADMAP M23).
+Renames, and transfers from the Worker itself, keep the objects.
 
 <a id="named_entrypoint"></a>
 
 ### named_entrypoint (error)
 
-Service bindings reach the target's default `fetch`; named entrypoints and bindings of another
-environment's Durable Objects are not supported.
+A Durable Object binding with `environment` (another environment's namespace) is not supported.
+Service bindings with `entrypoint` are.
 
 <a id="route_pattern"></a>
 
