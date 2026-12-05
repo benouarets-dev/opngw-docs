@@ -47,6 +47,8 @@ items:
         href: vectorize.md
       - name: Browser Run
         href: browser.md
+      - name: Images
+        href: images.md
       - name: SDK and Strata
         href: sdk.md
   - name: Messaging

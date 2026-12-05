@@ -66,6 +66,21 @@ enforced per runner ([Browser Run](../developers/browser.md)):
 | `gotoOptions.timeout` | 30 seconds | up to 60 seconds |
 | Browser container | 1 CPU, 1 GiB memory, 2 GiB `/tmp` | |
 
+## Images
+
+As Cloudflare Images' ([images](../developers/images.md)):
+
+| What | Limit |
+| --- | --- |
+| Input size | 100 MB (9402) |
+| Input pixels | 100 megapixels (9413) |
+| Output side | 12,000 pixels |
+| URL options | 1,000 characters |
+| Overlays per binding call | 16 |
+| Transformation time | 30 seconds (9529) |
+| Redirects of a source | 5 (9421) |
+| Transformations queued per gateway | 64 beyond one per core (9422, `503`) |
+
 ## Deployments
 
 | What | Limit |

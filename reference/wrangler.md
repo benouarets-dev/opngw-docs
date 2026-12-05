@@ -49,7 +49,7 @@ without Vite needs a `wrangler.jsonc` (diagnostic [`cloudflare_config_ts`](#clou
 | `analytics_engine_datasets` | a SQLite database `analytics-<dataset>` with a table `<dataset>` in Analytics Engine's columns (`timestamp`, `index1`, `blob1`…`blob20`, `double1`…`double20`, `_sample_interval`); `writeDataPoint` appends after the response |
 | `mtls_certificates` | fetches present the certificate of the secrets `<BINDING>_MTLS_CERT` and `<BINDING>_MTLS_KEY` (PEM chain and key) |
 | `send_email` (`name`, `destination_address`, `allowed_destination_addresses`, `allowed_sender_addresses`) | `kind: email` resource named after `name`, the address fields as they are (opngw's email binding) |
-| `images` (`binding`) | a pass-through Images binding: `info()` reads format and size, `output()` returns the image unchanged (warning `images_passthrough`) |
+| `images` (`binding`) | `kind: images` resource named `images` with the binding's name: Cloudflare's transformations through the binding and `/cdn-cgi/image/` on the application's hosts ([images](../developers/images.md)) |
 | `hyperdrive` | `kind: postgres` resource (an instance of the environment), workerd's hyperdrive binding |
 | `vectorize` (`binding`, `index_name`) | `kind: vectorize` resource named after `index_name`, metric `cosine`, dimensions fixed by the first write ([vector search](../developers/vectorize.md)); stored in the project's PostgreSQL resource, or in `vectorize` added for it (info `store_added`; with several, the first: warning `store_chosen`) |
 | `browser` (`binding`) | `kind: browser` resource named after the binding: headless Chromium on the runners for `@cloudflare/puppeteer`, `@cloudflare/playwright` and quick actions ([Browser Run](../developers/browser.md)); `remote` is ignored |
@@ -242,14 +242,6 @@ The translation produced a manifest opngw refuses; the message has the manifest'
 
 The setting is accepted but has no effect: `limits.cpu_ms` (workerd has no per-request CPU
 limit), `r2_buckets[].jurisdiction`, JSON values of an environment's `vars`.
-
-<a id="images_passthrough"></a>
-
-### images_passthrough (warning)
-
-opngw has no image transformations. `env.IMAGES.info()` reads the format and size from the
-image's header and `input(…).transform(…).output(…)` returns the image unchanged, so Next.js and
-other frameworks serve their original images instead of optimized ones.
 
 <a id="store_chosen"></a>
 

@@ -133,7 +133,7 @@ Provided in component values: `${OPNGW_IDENTITY_AUDIENCE}`, `${OPNGW_APPLICATION
 
 | Field | Applies to | Description |
 | --- | --- | --- |
-| `kind` | all | `bucket`, `sqlite`, `postgres`, `mysql` (external only), `oidc`, `vectorize` or `browser` ([Browser Run](../developers/browser.md)) |
+| `kind` | all | `bucket`, `sqlite`, `postgres`, `mysql` (external only), `oidc`, `vectorize`, `browser` ([Browser Run](../developers/browser.md)) or `images` ([images](../developers/images.md)) |
 | `provider` | `bucket`, `postgres`, `mysql` | `opngw` (default) or `external` |
 | `version` | `postgres` run by opngw | `"16"`, `"17"` or `"18"` (default) |
 | `database` | `postgres` | Binds the tenant's standalone database of that name |
@@ -145,6 +145,7 @@ Provided in component values: `${OPNGW_IDENTITY_AUDIENCE}`, `${OPNGW_APPLICATION
 | `metric` | `vectorize` | `cosine` (default), `euclidean` or `dot-product` |
 | `store` | `vectorize` | The `kind: postgres` resource (run by opngw) that stores the index; default the only one |
 | `metadata_indexes` | `vectorize` | At most 10 properties (`a.b` for nested ones) with their type: `string`, `number` or `boolean` |
+| `origins` | `images` | Remote hosts URL transformations may fetch sources from (`cdn.example.net`, `*.example.net`); default none ([images](../developers/images.md#url-transformations)) |
 | `branch` | `sqlite`, `postgres` run by opngw, `bucket`, `oidc` | What a preview gets: databases `schema` (default), `copy` or `empty` ([branches](../developers/previews.md#database-branches)); buckets `empty` (default) or `copy` ([buckets](../developers/previews.md#buckets)); sign-in `empty` (default, an own user directory) or `shared` ([sign-in](../developers/previews.md#sign-in)) |
 | `directory` | `oidc` | User directory by name; default: the application's name |
 | `domain` | `oidc` | Domain of a directory opngw creates |
