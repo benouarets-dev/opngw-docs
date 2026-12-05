@@ -15,7 +15,7 @@ management API; see the [API overview](index.md) for authentication and versions
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/api/v1/nodes` | Registered nodes with their rollout status. |
+| `GET` | `/api/v1/nodes` | Registered nodes with their sync status by role. |
 | `POST` | `/api/v1/nodes` | Registers a node and returns its token once (nodes can also join with a setup key). |
 | `DELETE` | `/api/v1/nodes/{id}` | Removes a node; its token stops working and open sync streams end. |
 
