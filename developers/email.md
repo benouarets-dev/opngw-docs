@@ -226,7 +226,8 @@ const message = await response.json() // { id, status: "queued", … }
 | `headers` | Optional: `X-…`, `List-Unsubscribe`, `List-Unsubscribe-Post`, `In-Reply-To`, `References` |
 
 The answer is `202 Accepted` with the message's `id` and `status: "queued"`. The message itself
-(at most 1 MiB, attachments are not supported yet) is signed and delivered in the background.
+(at most 1 MiB) is signed and delivered in the background. For attachments and raw MIME messages
+see [below](#attachments-and-raw-messages).
 
 ### Idempotency
 
@@ -246,7 +247,7 @@ curl -H "authorization: Bearer $OPNGW_MAIL_KEY" \
 | --- | --- |
 | `queued` | Waiting for its first attempt. |
 | `deferred` | A temporary failure (`last_error`); the next attempt is at `next_attempt_at`. Attempts follow after 1 and 5 minutes, then 15 minutes, 1, 3, 6 and 12 hours. |
-| `sent` | The mail server accepted it for delivery. |
+| `sent` | The relay accepted it for delivery; what happened next is in its [events](#delivery-events-metrics-and-webhooks). |
 | `failed` | Rejected for good, out of attempts, or its domain is no longer verified (`last_error`). |
 
 `GET …/email/messages` lists messages, newest first (`offset`, `limit`); a sending key sees only
@@ -261,6 +262,7 @@ status.
 | `401` | Missing, unknown or revoked key |
 | `403 from_not_allowed` | The key may not send from this address |
 | `422 domain_not_verified` | `from` is not on a verified sending domain of the tenant |
+| `422 recipient_suppressed` | A recipient is on the tenant's [suppression list](#suppression-list) |
 | `413 too_large` | The encoded message is larger than 1 MiB |
 | `429 rate_limited` | More than 60 messages per minute for the tenant; wait `Retry-After` seconds |
 | `429 queue_full` | 1000 messages of the tenant are still waiting |
@@ -269,10 +271,231 @@ status.
 Every send is in the tenant's audit log as `email.send`, with the From address, the number of
 recipients and the size, never the subject or the content.
 
-> [!NOTE]
-> **Coming next:** an `email` binding with `env.mail.send()` in `@opngw/sdk`, SMTP submission,
-> automatic DNS through your DNS provider, a suppression list for bounces and complaints, and
-> delivery events with webhooks.
+## Send from an application: the email binding
+
+An application sends without holding a key through an `email` binding, like Cloudflare's
+`send_email` binding. Declare it in the manifest:
+
+```yaml title="opngw.yaml"
+resources:
+  mail:
+    kind: email
+    allowed_sender_addresses: [noreply@example.com]   # addresses, or a domain for any address there
+    allowed_destination_addresses: [ops@example.com]  # or destination_address: ops@example.com
+```
+
+| Field | |
+| --- | --- |
+| `allowed_sender_addresses` | The From addresses (or whole domains) the binding may use. Without it: any address on a verified sending domain of the tenant. |
+| `destination_address` | One fixed recipient: every message goes to exactly this address. |
+| `allowed_destination_addresses` | The only recipients messages may go to. Not together with `destination_address`. |
+
+Without any field the binding sends to anyone, from any verified domain of the tenant. The
+deployment generates the environment's email token; only the runner's bindings proxy holds it,
+no component sees it. Each list holds at most 100 entries.
+
+Send a structured message, or a raw MIME message you built yourself:
+
+```ts example
+import { email } from "@opngw/sdk"
+import { EmailMessage } from "cloudflare:email" // in isolates (Workers projects)
+
+const mail = email("mail") // in an isolate: env.mail
+
+const sent = await mail.send({
+  from: "Shop <noreply@example.com>",
+  to: "ops@example.com",
+  subject: "Disk almost full",
+  text: "Volume data is at 91 %.",
+  html: "<p>Volume <b>data</b> is at 91 %.</p>",
+  attachments: [{ filename: "usage.csv", content: csv, contentType: "text/csv" }],
+  idempotencyKey: `disk-alert-${day}`,
+})
+console.log(sent.id, sent.status) // "…", "queued"
+
+// Workers code runs unchanged: Cloudflare's EmailMessage is sent as a raw message.
+await env.mail.send(new EmailMessage("noreply@example.com", "ops@example.com", rawMime))
+
+const status = await mail.status(sent.id) // { status: "sent", events: [...] }
+```
+
+```go example
+mail, err := env.Email("mail")
+if err != nil {
+    return err
+}
+sent, err := mail.Send(ctx, &opngw.OutgoingEmail{
+    From:    "Shop <noreply@example.com>",
+    To:      []string{"ops@example.com"},
+    Subject: "Disk almost full",
+    Text:    "Volume data is at 91 %.",
+    Attachments: []opngw.OutgoingAttachment{
+        {Filename: "usage.csv", Content: csv, ContentType: "text/csv"},
+    },
+    IdempotencyKey: "disk-alert-" + day,
+})
+if errors.Is(err, opngw.ErrRateLimited) {
+    var e *opngw.Error
+    errors.As(err, &e)
+    time.Sleep(e.RetryAfter) // then try again
+}
+
+// A raw MIME message you built yourself; From must be the address of its From header.
+_, err = mail.SendRaw(ctx, "noreply@example.com", []string{"ops@example.com"}, rawMime)
+
+status, err := mail.Status(ctx, sent.ID) // status.Status, status.Events
+```
+
+```py example
+from opngw import OutgoingAttachment, OutgoingEmail, RateLimitedError, RawEmail
+
+mail = env.email("mail")
+
+sent = mail.send(OutgoingEmail(
+    from_="Shop <noreply@example.com>",
+    to="ops@example.com",
+    subject="Disk almost full",
+    text="Volume data is at 91 %.",
+    attachments=[OutgoingAttachment(filename="usage.csv", content=csv, content_type="text/csv")],
+    idempotency_key=f"disk-alert-{day}",
+))
+
+# A raw MIME message; send_raw(from_, to, raw) does the same.
+mail.send(RawEmail(from_="noreply@example.com", to="ops@example.com", raw=raw_mime))
+
+status = mail.status(sent.id)  # status.status, status.events
+```
+
+```rs example
+use opngw::{OutgoingAttachment, OutgoingEmail, RawEmail};
+
+let mail = env.email("mail")?;
+
+let sent = mail
+    .send(
+        OutgoingEmail::new("Shop <noreply@example.com>", ["ops@example.com"], "Disk almost full")
+            .text("Volume data is at 91 %.")
+            .attachment(OutgoingAttachment::new("usage.csv", csv).content_type("text/csv"))
+            .idempotency_key(format!("disk-alert-{day}")),
+    )
+    .await?;
+
+// A raw MIME message; From must be the address of its From header.
+mail.send(RawEmail::new("noreply@example.com", ["ops@example.com"], raw_mime))
+    .await?;
+
+let status = mail.status(&sent.id).await?; // status.status, status.events
+```
+
+The binding goes through the same checks as the API: a verified From domain, the binding's
+senders and destinations (`403 from_not_allowed`, `403 destination_not_allowed`), the
+suppression list, the rate and queue limits. The SDKs raise them as a rejected error
+(`from_not_allowed`, `destination_not_allowed`, `domain_not_verified`, `recipient_suppressed`)
+or a rate-limited error with the `Retry-After` seconds (`rate_limited`, `queue_full`). In the
+local dev runtime the binding applies the same limits and writes every message as an `.eml`
+file.
+
+## Attachments and raw messages
+
+The send API takes up to 20 `attachments` (`filename`, base64 `content`, `content_type`, and
+`disposition: "inline"` with a `content_id` for images the HTML shows as `cid:`). A raw message
+is `{"from", "to", "raw"}` with the whole MIME message in base64 and nothing else: `from` must be
+the address of its `From` header. opngw removes `Bcc`, `Return-Path` and old `DKIM-Signature`
+fields, adds `Message-ID` and `Date` if they are missing, and signs the rest as it is.
+
+## SMTP submission
+
+For software that only speaks SMTP, create a sending key with **Also for SMTP** (it belongs to an
+application). It gets an SMTP username; the key is the password:
+
+```sh
+curl -X POST "https://app.opngw.com/api/v1/tenants/$TENANT/email/keys" \
+  -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"name": "legacy-app", "allowed_from": ["example.com"], "smtp": true, "application_id": "'$APP'"}'
+# { "smtp_username": "opngw-smtp-3f9c0a1b2d", "secret": "opngw_mail_…", … }
+```
+
+| Setting | |
+| --- | --- |
+| Host | `smtp.opngw` (opngw's private service name) |
+| Port | `587` with STARTTLS, or `465` with TLS |
+| Authentication | `PLAIN` or `LOGIN`, only after TLS |
+| Username / password | `smtp_username` / the key |
+
+The message goes through the same checks, limits and audit as the HTTPS API; the SMTP answer
+names the refusal (`550 5.7.1` sender not allowed, `550 5.1.1` suppressed recipient, `451 4.7.0`
+rate limit, `552 5.3.4` too large). `smtp.opngw` is never a public MX: it resolves only inside
+opngw. Until your installation runs opngw's internal DNS, your operator gives you the host to
+use instead.
+
+## Suppression list
+
+Hard bounces, complaints and one-click unsubscribes put an address on the tenant's suppression
+list automatically. A send to a suppressed address fails at once with `422 recipient_suppressed`
+instead of hurting the domain's reputation:
+
+```sh
+curl -H "authorization: Bearer $OPNGW_TOKEN" \
+  "https://app.opngw.com/api/v1/tenants/$TENANT/email/suppressions?reason=hard_bounce"
+curl -X POST ".../email/suppressions" -d '{"address": "someone@example.org"}'   # by hand
+curl -X DELETE ".../email/suppressions/someone@example.org"                     # send again
+```
+
+Reasons are `hard_bounce`, `complaint`, `unsubscribe` and `manual`, each with the message that
+caused it. Send `"unsubscribe": true` with a message to a single recipient and opngw adds a
+one-click unsubscribe link (RFC 8058, `List-Unsubscribe` and `List-Unsubscribe-Post`); a click in
+the mail client suppresses the address.
+
+## Delivery events, metrics and webhooks
+
+Every message has events: `queued`, `sent` (the relay took it), `deferred`, `failed`,
+`delivered`, `bounced`, `complained`, `suppressed` and `unsubscribed`, with the recipient and a
+status detail, never content. Bounces and complaints come back to the message's return path
+(`bounce-<id>@opngw-bounce.<domain>`) and are read as delivery status notifications and feedback
+reports.
+
+```sh
+curl ".../email/messages/$MESSAGE/events"
+curl ".../email/events?type=bounced&domain=example.com&since=2026-12-01T00:00:00Z"
+curl ".../email/metrics?days=30"   # per day and domain: sent, delivered, bounced, … and rates
+```
+
+Webhooks deliver events to your application, one event per request:
+
+```sh
+curl -X POST ".../email/webhooks" \
+  -d '{"url": "https://shop.example.com/hooks/email", "events": ["bounced", "complained"]}'
+# { "id": "…", "secret": "opngw_whsec_…" }   the secret is shown once
+```
+
+Each request carries `x-opngw-signature: t=<unix time>,v1=<hex>`, the HMAC-SHA-256 of
+`<t>.<body>` with the secret, and `x-opngw-event-id`. Answer with a `2xx`; otherwise opngw tries
+again after 1 and 5 minutes, then 30 minutes, 2, 6 and 12 hours. `POST …/webhooks/{id}/test`
+sends a test event.
+
+## Automatic DNS
+
+Instead of copying the records, let opngw create them through one of the tenant's DNS providers
+(Cloudflare today). It is opt-in per domain and starts with a preview:
+
+```sh
+curl -X POST ".../email/domains/example.com/dns/preview" -d '{"provider_id": "'$PROVIDER'"}'
+curl -X POST ".../email/domains/example.com/dns/apply"   -d '{"provider_id": "'$PROVIDER'"}'
+curl -X POST ".../email/domains/example.com/dns/rollback"
+```
+
+| Preview action | |
+| --- | --- |
+| `create` | Nothing of this type at the name: opngw creates the record. |
+| `exists` | The same record is already there. |
+| `managed` | opngw created it and tracks its id. |
+| `update` | opngw created it and the plan changed (for example the relay's SPF): updated by its id. |
+| `conflict` | Another record of this type, a CNAME or NS at the name (for example a foreign SPF record): left alone; decide by hand. |
+
+opngw never edits or deletes a record it did not create: rollback deletes only the record ids it
+tracked, each after checking that it still holds what opngw wrote. A domain with tracked records
+is deleted only after its rollback (`409 dns_records_tracked`). Verify the domain once the records
+have propagated.
 
 ## Receive email
 

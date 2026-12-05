@@ -260,6 +260,34 @@ port = 1025
 security = "none"
 ```
 
+### SMTP submission
+
+Applications that only speak SMTP submit mail to the control plane
+([ADR-0108 §10](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0108-email-sending.md)):
+
+```toml title="control.toml"
+[email.submission]
+hostname = "smtp.opngw"             # greeting and certificate name
+starttls_listen = "0.0.0.0:587"     # STARTTLS required before AUTH
+tls_listen = "0.0.0.0:465"          # implicit TLS
+cert = "/etc/opngw/smtp.crt"        # PEM chain for hostname
+key = "/etc/opngw/smtp.key"
+# max_connections = 100
+```
+
+`AUTH` is offered only over TLS and takes sending keys created for SMTP. `smtp.opngw` is a private
+name: until opngw's internal DNS serves it, resolve it to the control plane on the application
+hosts yourself (or set `hostname` to a private name of yours). Never publish it as an MX.
+
+### Bounces, complaints and unsubscribe links
+
+Delivery reports come back to each message's return path, `bounce-<id>@opngw-bounce.<domain>`.
+With [email routing](#email-routing) and no `bounce_mx`, every sending domain's DNS plan gets an
+MX at its return path pointing at the edges, and the control plane turns the reports into events
+and suppressions. Without routing the status of a message stays `sent`. One-click unsubscribe
+links point at the control plane's `public_origin` (`/api/v1/email/unsubscribe`), which must be
+reachable from the internet.
+
 ## Email routing
 
 [Receiving mail](../developers/email.md#receive-email) for tenants' domains
