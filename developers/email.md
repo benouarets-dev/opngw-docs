@@ -24,6 +24,58 @@ see [Receive email](#receive-email) below. Both use the same domain and the same
 In the tenant console, everything is under **Email**: domains with their DNS records, sending
 keys, routing rules, destination addresses and the activity of routed mail.
 
+## Onboard a domain in one flow
+
+The quickest way, like Cloudflare's `wrangler email sending enable` and its dashboard flow
+([ADR-0133](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0133-email-domain-onboarding.md)):
+one call adds the domain for sending, routing or both, creates its DNS records through one of
+the tenant's DNS providers (or returns them for you to create), and one verification then covers
+sending and routing.
+
+```sh
+curl -X POST -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"name": "contoso.example", "purpose": "both", "dns": "auto", "routing_subdomain": "in"}' \
+  "https://app.opngw.com/api/v1/tenants/$TENANT/email/onboarding"
+# once the records have propagated:
+curl -X POST -H "authorization: Bearer $OPNGW_TOKEN" \
+  "https://app.opngw.com/api/v1/tenants/$TENANT/email/onboarding/contoso.example/verify"
+```
+
+With the [CLI](cli.md):
+
+```sh
+opngw email domains enable contoso.example --purpose both --dns auto --routing-subdomain in
+opngw email domains verify contoso.example
+opngw email domains status contoso.example     # steps, records, what to do next
+```
+
+| Field | |
+| --- | --- |
+| `name` | The domain: a zone or a subdomain of one. Give `zone` as well for a subdomain (`{"name": "mail.example.com", "zone": "example.com"}`). |
+| `purpose` | `sending` (default), `routing` (receive only; sending from the domain stays off) or `both`. |
+| `dns` | `auto`: opngw creates the records through a DNS provider (Cloudflare or Technitium); `manual`: the answer's `records` are for you to create. Default `auto` with `provider_id` or when the domain already uses a provider, else `manual`. |
+| `provider_id` | The DNS provider of `auto`; default the tenant's only provider that manages records (`422 dns_provider_required` names the candidates when there are several). |
+| `routing_subdomain` | Receive at `<label>.<name>` instead of the domain itself: the way to receive next to Microsoft 365, Exchange or Google Workspace at the apex. |
+| `takeover_apex` | Receive at a name whose MX records point at another provider. opngw still never changes those records. |
+| `verify` | Verify right away. |
+
+The answer is the domain's onboarding: `status` (`pending`, `action_required` or `active`),
+`steps` (`domain`, `dns`, `verification`, `sending`, `routing`, each `done`, `pending`,
+`action_required`, `failed` or `skipped`, with a `code` and a `detail`), `next` (what to do now),
+`records` (every record the purpose needs, with the last check), `dns` (mode, provider, the
+tenant's providers to choose from, and what this call created) and the `sending` and `routing`
+views described below. `GET …/email/onboarding/{domain}` returns it at any time, also for a
+domain added the other way.
+
+Running the same request again is safe: the domain is not added twice, records opngw created are
+not created again, missing ones are retried, and nothing is ever turned off. The same rules as
+everywhere apply: opngw only adds records under names it owns and never edits the zone's other
+mail records. When Microsoft 365 or another provider receives mail at the apex and no
+`routing_subdomain` is set, the `routing` step is `action_required` with the code `foreign_mx`
+and a suggested subdomain; sending works at once.
+
+The sections below describe the individual steps the flow combines.
+
 ## Add a sending domain
 
 Choose the DNS **zone** you send from and, optionally, a **subdomain** of it. Without a
