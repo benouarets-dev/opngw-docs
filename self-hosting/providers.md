@@ -1,9 +1,9 @@
 ---
 title: Infrastructure providers
-description: Store provider credentials and read provider catalogs for Hetzner Cloud and Proxmox VE in the platform console.
-updated: 2026-12-04
+description: Store provider credentials and read provider catalogs for Hetzner Cloud and Proxmox VE in the platform console, and set up a Technitium DNS Server as a tenant DNS provider.
+updated: 2026-12-05
 audience: operators
-tags: [providers, hetzner, proxmox, infrastructure]
+tags: [providers, hetzner, proxmox, infrastructure, dns, technitium]
 ---
 
 Infrastructure providers let the platform manage machines for an installation. Today you can store
@@ -58,3 +58,53 @@ OPNGW_PROXMOX_CATALOG_ORIGINS=https://pve.example.com:8006
 Exact origin matching prevents an address edited in the form from receiving a stored token. The
 Proxmox server must present a certificate that the control plane trusts; certificate verification is
 never disabled.
+
+## Technitium DNS Server
+
+A [Technitium DNS Server](https://technitium.com/dns/) can be a tenant's DNS provider, like
+Cloudflare: for DNS-01 certificates (also wildcards from [your own ACME directory](pki.md#platform-acme-directory)), the
+route records of deployments and [automatic email DNS](../developers/email.md). opngw writes
+`opngw-managed:<operation id>` into each record's **Comments** and only changes or deletes records
+with its own marker and the value it wrote; Technitium has no record IDs, so opngw derives one
+from that marker.
+
+1. **Create a user for opngw.** In the Technitium web console, **Administration → Users → Add
+   User**, e.g. `opngw` with a long random password. Do not use the `admin` account: its token
+   could change every zone and the server's settings.
+2. **Give it the zones.** For every zone opngw may write (e.g. `example.lan`, `app.example.lan`):
+   **Zones → the zone → Permissions**, add the user with **View**, **Modify** and **Delete**. The
+   user does not need permissions on other sections.
+3. **Create a non-expiring API token.** Sign in as that user, then **(user menu) → Create API
+   Token** (or as administrator **Administration → Sessions → Create Token** for the user) and
+   name it e.g. `opngw`. API tokens do not expire like sign-in sessions; delete the session under
+   **Administration → Sessions** to revoke it. Copy the token once.
+4. **Allow the server in `control.toml`** (operators only; see
+   [Configuration](configuration.md#technitium-dns-servers)):
+
+   ```toml title="control.toml"
+   [dns.technitium]
+   allowed_urls = ["http://10.0.0.10:5380/"]
+   ```
+
+   Restart `opngw-control`. The control plane calls `POST <url>/api/…` with the token in the form
+   body, never in the URL. Use `http://` inside a trusted network, or `https://` with a certificate
+   from a public CA: the client does not accept self-signed certificates.
+5. **Add the provider in the tenant** under **Certificates → Public (ACME) → New DNS provider**,
+   provider **Technitium DNS Server**, URL `http://10.0.0.10:5380`, the token as secret and a short
+   propagation wait (records are live at once on a single server; use the time your secondaries need
+   otherwise). Or through the API:
+
+   ```sh
+   curl -X POST "$CONSOLE/api/v1/tenants/$TENANT/dns-providers" \
+     -H "Authorization: Bearer $OPNGW_TOKEN" -H 'Content-Type: application/json' \
+     -d '{"name":"lan-dns","kind":"technitium","url":"http://10.0.0.10:5380","secret":"<API token>","propagation_seconds":5}'
+   ```
+
+The zone of a name is the longest primary (or forwarder) zone the token can see that contains it.
+Records opngw creates get a TTL of 60 seconds. If DNS-01 validation should use this server, point
+the ACME directory's resolver at it (`[acme_directory] resolver = "10.0.0.10:53"`).
+
+> [!WARNING]
+> A token in a file on a server (for example for an unattended installation) is read once, sent to
+> the control plane, sealed there and then deleted: the control plane never needs the file again,
+> and the token is never returned by the API.

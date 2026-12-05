@@ -109,12 +109,24 @@ with `POST /api/v1/tenants/{tenant}/dns-providers`:
 { "name": "own-dns", "kind": "webhook", "url": "https://dns-hook.example.com/acme", "secret": "<bearer token>" }
 ```
 
+```json
+{ "name": "lan-dns", "kind": "technitium", "url": "http://10.0.0.10:5380", "secret": "<API token>", "propagation_seconds": 5 }
+```
+
 - `cloudflare`: an API token with **Zone → DNS → Edit** for the zones. The zone is found by walking up
   the name.
 - `webhook`: the control plane calls `POST {url}/present` and `POST {url}/cleanup` with
   `{"fqdn": "_acme-challenge.example.com.", "value": "<TXT value>"}` and, if a secret is set,
   `Authorization: Bearer <secret>`. Any `2xx` answer is success. The URL must start with a prefix
   your operator allows.
+- `technitium`: a [Technitium DNS Server](../self-hosting/providers.md#technitium-dns-server):
+  the base URL of its web service and an API token of a user that may edit the zones. The zone is
+  the longest primary zone the token can see that contains the name. The URL must start with a
+  prefix your operator allows in `[dns.technitium] allowed_urls`.
+- Cloudflare and Technitium providers also create the route records of deployments and the
+  records of [automatic email DNS](../developers/email.md); webhooks answer DNS-01 only. opngw
+  marks every record it creates with `opngw-managed:<operation id>` in the record's comment and
+  only ever changes or deletes records with its own marker and the value it wrote.
 - Credentials are sealed and never returned. A provider that a certificate uses cannot be deleted.
 
 ## Target and client certificates from the console

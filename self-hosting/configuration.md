@@ -104,6 +104,23 @@ dns_webhooks = ["https://dns-hook.example.com/acme/"]
 > Tenants choose the webhook URL of their DNS provider. List only services that are meant for
 > tenants in `dns_webhooks`.
 
+### Technitium DNS servers
+
+Tenants can use a [Technitium DNS Server](providers.md#technitium-dns-server) as DNS provider
+(DNS-01, route records, automatic email DNS). Such a server usually sits in your LAN, so the
+control plane only calls the servers you list; without the section Technitium providers are
+refused. The list is checked again on every use: removing a prefix stops existing providers.
+
+```toml title="control.toml"
+[dns.technitium]
+# Prefixes of the web service's base URL; compared with a trailing "/".
+allowed_urls = ["http://10.0.0.10:5380/"]
+```
+
+> [!WARNING]
+> Tenants choose the URL of their provider. List only DNS servers that are meant for tenants –
+> never an address you would not let a tenant reach.
+
 For a private CA, set its directory and the root of its TLS certificate:
 
 ```toml title="control.toml"
