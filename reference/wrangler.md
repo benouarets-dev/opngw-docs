@@ -37,6 +37,7 @@ The dry run is `POST /api/v1/tenants/{tenant}/applications/translate`.
 | `workflows` | a `kind: workflow` component running the class, and a `kind: workflow` resource |
 | `services` | `kind: service` resource: the application named `service`, component `worker` |
 | `send_email` (`name`, `destination_address`, `allowed_destination_addresses`, `allowed_sender_addresses`) | `kind: email` resource named after `name`, the address fields as they are (opngw's email binding) |
+| `images` (`binding`) | a pass-through Images binding: `info()` reads format and size, `output()` returns the image unchanged (warning `images_passthrough`) |
 | `hyperdrive` | `kind: postgres` resource (an instance of the environment), workerd's hyperdrive binding |
 | `assets` | served by the runner: `html_handling`, `not_found_handling`, `run_worker_first`, `_headers`, `_redirects` |
 | `[env.<name>]` | environment `<name>` deployed from the branch `<name>`; its `vars` override, its bindings join the top level's |
@@ -61,6 +62,14 @@ Every diagnostic has `level` (`error`, `warning`, `info`), `path` (Wrangler's ke
 ### no_wrangler_config (error)
 
 Neither `opngw.yaml` nor a Wrangler file is in the directory. Check the application's path.
+
+<a id="cloudflare_config_ts"></a>
+
+### cloudflare_config_ts (error)
+
+The directory has only `cloudflare.config.ts` (the configuration of Cloudflare's `cf` CLI, used by
+new vinext projects). opngw cannot run TypeScript to read it yet; add a `wrangler.jsonc` with the
+same Worker next to it.
 
 <a id="invalid_config"></a>
 
@@ -99,7 +108,7 @@ The date is newer than opngw's workerd; the Worker runs with the behaviour of wo
 
 ### unsupported_binding (error)
 
-The binding has no opngw equivalent: `ai`, `vectorize`, `browser`, `images`,
+The binding has no opngw equivalent: `ai`, `vectorize`, `browser`,
 `analytics_engine_datasets`, `dispatch_namespaces`, `mtls_certificates`, `pipelines`,
 `secrets_store_secrets`, `ratelimits`, `containers`, `version_metadata`,
 `worker_loaders`, `vpc_services`, `media`, `tail_consumers`, `unsafe`. The message says what to use
@@ -183,6 +192,14 @@ The translation produced a manifest opngw refuses; the message has the manifest'
 
 The setting is accepted but has no effect: `limits.cpu_ms` (workerd has no per-request CPU
 limit), `r2_buckets[].jurisdiction`, JSON values of an environment's `vars`.
+
+<a id="images_passthrough"></a>
+
+### images_passthrough (warning)
+
+opngw has no image transformations. `env.IMAGES.info()` reads the format and size from the
+image's header and `input(…).transform(…).output(…)` returns the image unchanged, so Next.js and
+other frameworks serve their original images instead of optimized ones.
 
 <a id="no_route"></a>
 
