@@ -74,7 +74,7 @@ Values follow the [bindings](bindings.md) rules: `bigint`, `numeric` and integer
 
 ### How long events stay
 
-An event stays in the source until every webhook delivered it, and at most
+An event stays in the source until every [webhook](#webhooks) delivered it, and at most
 `retention`. Without webhooks events stay for the retention. A PostgreSQL slot that falls more
 than 1 GiB of WAL behind is invalidated by PostgreSQL instead of filling the volume: opngw creates
 it again and marks the stream `reset`.
@@ -92,6 +92,73 @@ curl -H "authorization: Bearer $TOKEN" \
 
 Both need `config:read`. Reading consumes nothing. The stream's `status` is `starting`, `active`,
 `reset` or `error` (with `error`); `pending` counts the events in the source.
+
+## Webhooks
+
+A webhook delivers the events of some tables and types to a [queue](queues.md) or a
+[workflow](applications/workflows.md) of the same manifest, at least once and in order:
+
+```yaml
+resources:
+  order-events: { kind: queue }
+  db:
+    kind: postgres
+    changes:
+      webhooks:
+        - name: new-orders            # a-z, 0-9 and '-', at most 40 characters
+          tables: [orders]            # optional; default every captured table
+          events: [insert, update]    # optional; insert, update, delete, truncate (PostgreSQL)
+          queue: order-events
+        - name: audit
+          workflow: audit             # a kind: workflow component
+components:
+  audit:
+    kind: workflow
+    # …
+```
+
+- **Queue:** one message per event (`content_type: json`), the event plus `"webhook": "<name>"`
+  as its body, written like a send (the queue's `delivery_delay` applies, consumers are woken).
+  Consume it with a push consumer (`triggers.queues`) or pull it from a long-running worker.
+- **Workflow:** one instance per event with the event as its `params` and the instance id
+  `<webhook>-<cursor>`. The webhook counts as the workflow's trigger.
+- **At least once.** A webhook moves past a batch only after every matching event was written.
+  A failure (the queue database or the workflow is missing, the target refuses) retries after
+  1 s, doubling up to 5 minutes, for as long as the events stay in the source; after the stream's
+  `retention` they are counted as `dropped`. Queue message ids and instance ids derive from the
+  cursor, so a retried batch adds no duplicates while the first copies exist; handlers that must
+  not run twice keep the event's `id`.
+- Each webhook has its own position: a failing one does not hold back the others. A new webhook
+  starts at the stream's newest event; a removed one loses its position and history.
+
+At most 10 webhooks per resource. The SDKs parse a delivered event: `parseDatabaseChange(body)`
+(TypeScript), `ParseDatabaseChange` (Go), `parse_database_change` (Python),
+`DatabaseChange::parse` (Rust):
+
+```ts
+import { parseDatabaseChange } from "@opngw/sdk"
+
+export default {
+  async queue(batch) {
+    for (const message of batch.messages) {
+      const change = parseDatabaseChange(message.body)
+      if (change.type === "INSERT") await notify(change.record)
+      message.ack()
+    }
+  },
+}
+```
+
+### Webhooks in the API
+
+`GET …/changes` lists each stream's webhooks with `cursor`, `delivered`, `dropped`, `attempts`,
+`next_attempt_at`, `last_error` and `last_delivery_at`. Further, under
+`…/environments/{environment}/changes/{resource}/webhooks/{webhook}`:
+
+| Method | Path | |
+| --- | --- | --- |
+| `GET` | `…/deliveries?limit=&cursor=` | Batches, newest first (`delivered`, `failed` or `dropped`, the first and last cursor, the error); the 100 newest are kept (`config:read`) |
+| `POST` | `…/retry` | A failing webhook tries again at the next pass instead of after its backoff (`config:deploy`, audited) |
 
 ## PostgreSQL instances
 
