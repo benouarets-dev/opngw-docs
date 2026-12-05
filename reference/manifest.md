@@ -133,7 +133,7 @@ Provided in component values: `${OPNGW_IDENTITY_AUDIENCE}`, `${OPNGW_APPLICATION
 
 | Field | Applies to | Description |
 | --- | --- | --- |
-| `kind` | all | `bucket`, `sqlite`, `postgres`, `mysql` (external only), `oidc`, `vectorize`, `browser` ([Browser Run](../developers/browser.md)) or `images` ([images](../developers/images.md)) |
+| `kind` | all | `bucket`, `sqlite`, `postgres`, `mysql` (external only), `oidc`, `vectorize`, `browser` ([Browser Run](../developers/browser.md)), `images` ([images](../developers/images.md)), `stream` or `media` ([Stream](../developers/stream.md)) |
 | `provider` | `bucket`, `postgres`, `mysql` | `opngw` (default) or `external` |
 | `version` | `postgres` run by opngw | `"16"`, `"17"` or `"18"` (default) |
 | `database` | `postgres` | Binds the tenant's standalone database of that name |

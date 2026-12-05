@@ -81,6 +81,22 @@ As Cloudflare Images' ([images](../developers/images.md)):
 | Redirects of a source | 5 (9421) |
 | Transformations queued per gateway | 64 beyond one per core (9422, `503`) |
 
+## Stream
+
+As Cloudflare Stream's ([Stream](../developers/stream.md)):
+
+| What | Limit |
+| --- | --- |
+| Basic and direct creator upload | 200 MB |
+| tus upload | 30 GB; chunks 5 MiB–200 MiB, multiples of 256 KiB but the last |
+| Direct creator upload URL | 30 minutes by default, at most 6 hours |
+| `maxDurationSeconds` | 1–36,000 |
+| Token lifetime | at most 24 hours (default 1 hour), at most 5 access rules |
+| Signing keys per tenant | 1,000 |
+| Watermark image | 2 MiB |
+| Media binding input | 100 MB, sides 10–2000 px, `time` up to 10 minutes, `duration` 1–60 s |
+| Transcoders running at once | `[hosting.stream] concurrent_jobs` per installation (default 2) |
+
 ## Deployments
 
 | What | Limit |

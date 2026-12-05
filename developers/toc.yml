@@ -49,6 +49,8 @@ items:
         href: browser.md
       - name: Images
         href: images.md
+      - name: Stream
+        href: stream.md
       - name: SDK and Strata
         href: sdk.md
   - name: Messaging

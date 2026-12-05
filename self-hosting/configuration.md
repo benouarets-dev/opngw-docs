@@ -489,6 +489,25 @@ the gateways. Each host gets its own HTTP-01 certificate unless one covers it al
 public buckets, issue a wildcard certificate for `*.<domain>` (DNS-01) to stay below Let's
 Encrypt's limit of 50 new certificates per registered domain and week.
 
+### Stream
+
+```toml title="control.toml"
+[hosting.stream]                           # Stream (ADR-0131); optional, these are examples
+host = "stream.example.com"                # playback, upload URLs and the transcoders' job API
+upstream = ["control:3000"]                # the management API as the gateways reach it
+transcoder_image = "ghcr.io/benouarets-dev/opngw-transcoder:<version>"
+concurrent_jobs = 2                        # transcoder containers at once in the installation
+# job_url = "https://stream.example.com"   # where containers reach the job API (default: host)
+# allow_private_addresses = false          # uploads by URL and webhooks to private addresses (labs)
+```
+
+Stream needs `[hosting] backup_endpoint` (the object storage as the control plane reaches it).
+With `host`, the control plane adds a platform route with caching for it (point its DNS record
+at the gateways; certificates come with `[acme]`). Without `host`, playback is under
+`/api/v1/stream/play/` of the console origin. Without `transcoder_image`, uploaded videos wait in
+`queued`. Runners run the transcoder with Docker on the default bridge network, so they must
+reach `host` (or `job_url`).
+
 ## Staged rollouts
 
 ```toml title="control.toml"

@@ -49,6 +49,8 @@ without Vite needs a `wrangler.jsonc` (diagnostic [`cloudflare_config_ts`](#clou
 | `analytics_engine_datasets` | a SQLite database `analytics-<dataset>` with a table `<dataset>` in Analytics Engine's columns (`timestamp`, `index1`, `blob1`…`blob20`, `double1`…`double20`, `_sample_interval`); `writeDataPoint` appends after the response |
 | `mtls_certificates` | fetches present the certificate of the secrets `<BINDING>_MTLS_CERT` and `<BINDING>_MTLS_KEY` (PEM chain and key) |
 | `send_email` (`name`, `destination_address`, `allowed_destination_addresses`, `allowed_sender_addresses`) | `kind: email` resource named after `name`, the address fields as they are (opngw's email binding) |
+| `stream` (`binding`) | `kind: stream` resource named `stream` with the binding's name: the tenant's Stream videos through the binding ([Stream](../developers/stream.md#bindings)) |
+| `media` (`binding`, `remote` ignored) | `kind: media` resource named `media` with the binding's name: Media Transformations run by opngw's transcoder ([Stream](../developers/stream.md#bindings)) |
 | `images` (`binding`) | `kind: images` resource named `images` with the binding's name: Cloudflare's transformations through the binding and `/cdn-cgi/image/` on the application's hosts ([images](../developers/images.md)) |
 | `hyperdrive` | `kind: postgres` resource (an instance of the environment), workerd's hyperdrive binding |
 | `vectorize` (`binding`, `index_name`) | `kind: vectorize` resource named after `index_name`, metric `cosine`, dimensions fixed by the first write ([vector search](../developers/vectorize.md)); stored in the project's PostgreSQL resource, or in `vectorize` added for it (info `store_added`; with several, the first: warning `store_chosen`) |
@@ -211,7 +213,6 @@ planned for v0.2.0) and what to use until then:
 | Key | Planned |
 | --- | --- |
 | `ai` | an `ai` binding with an AI gateway to your own provider keys (M30) |
-| `media` | Images and Stream (M30) |
 | `vpc_services` | tunnels and backbone (M29); until then a service binding to an opngw application |
 | `containers` | container instances behind Durable Objects (M23); until then a component in `opngw.yaml` |
 | `dispatch_namespaces` | Workers for Platforms (M23) |
