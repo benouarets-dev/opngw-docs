@@ -1,7 +1,7 @@
 ---
 title: PKI
 description: Set up opngw's certificate authorities, take the root key offline, and how node identities, CRLs and OCSP work.
-updated: 2026-12-04
+updated: 2026-12-05
 audience: operators
 tags: [pki, certificates, ca, crl, ocsp, security]
 ---
@@ -132,6 +132,27 @@ openssl ocsp -issuer tenant.pem -cert orders.pem \
 # orders.pem: good
 ```
 
+## Platform ACME directory
+
+Installations without a public CA can serve their own ACME directory (`[acme_directory]`, see
+[Configuration](configuration.md#own-acme-directory) and
+[ADR-0114](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0114-platform-acme-directory.md)).
+Its certificates come from a fourth CA, the *listener* intermediate ("opngw public listener CA")
+under the root:
+
+- The listener CA is created when the directory issues its first certificate. The root key must be
+  online then; afterwards it can be taken offline again.
+- Certificates are valid for 30 days by default and renewed by their clients at about two thirds.
+  They are listed with the other platform certificates, and the listener CA's CRL and OCSP cover
+  them.
+- Clients revoke through ACME (`revokeCert`) with the ordering account or the certificate's key.
+- The directory's own TLS certificate comes from the infrastructure CA, like the sync API's.
+
+To trust the installation's certificates, install its **root CA** on the devices and in the
+browsers that use it: download it in the platform console under **PKI**, from
+`/api/v1/pki/ca/root`, or copy `.opngw/config/sync-ca.pem` from the host. That one root covers the
+consoles, the registry, tenant routes and the ACME directory itself.
+
 ## Where things are stored
 
 | Item | Location | Protection |
@@ -141,6 +162,7 @@ openssl ocsp -issuer tenant.pem -cert orders.pem \
 | Issued certificates (no keys) | Database (`certificates`) | Public data |
 | Public listener keys, ACME account | Database (`public_certificates`, `acme_account`) | Sealed |
 | EAB HMAC keys of the internal ACME server | Database (`acme_eab_keys`) | Sealed |
+| Accounts, orders and authorizations of the platform ACME directory | Database (`platform_acme_*`) | Public keys only |
 | Gateway client key | `state_dir/upstream-client.key` on the node | File mode `0600` |
 | Public listener keys on gateways | `state_dir/listener/*.key` | File mode `0600` |
 | Node identity key | `state_dir/node-identity.key` | File mode `0600` |

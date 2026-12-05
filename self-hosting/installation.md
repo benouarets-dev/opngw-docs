@@ -1,7 +1,7 @@
 ---
 title: Installation
 description: Install opngw on one server with install.sh, with Docker Compose for development or a multi-region cluster, or from Linux binaries with systemd.
-updated: 2026-12-04
+updated: 2026-12-05
 audience: operators
 tags: [installation, install-sh, docker, compose, systemd, load-balancer]
 ---
@@ -104,6 +104,12 @@ Point these names at the server before you run the installer, so that certificat
 | `--public-storage`, `--public-database` | off | Also publish them for tools outside the installation; give them again with `--update` to keep them |
 | `--acme-email <email>` | – | Contact for Let's Encrypt |
 | `--acme-staging` | off | Use the Let's Encrypt staging directory (testing) |
+| `--acme-directory <url>` | Let's Encrypt | ACME directory of another CA, such as a private one (https); no contact email needed |
+| `--acme-ca-bundle <file>` | – | Root CA of that directory's TLS certificate; copied into the configuration and mounted into the control plane |
+| `--internal-acme` | off | Serve the installation's own ACME directory and take the certificates from it (see below) |
+| `--internal-acme-domains <list>` | `--domain` | Domains the own directory issues for, comma separated |
+| `--internal-acme-resolver <ip:port>` | the container's resolver | DNS server for its HTTP-01 and DNS-01 validation |
+| `--internal-acme-bind <ip:port>` | `127.0.0.1:8446` | Host address of the own directory; a LAN address lets other clients use it |
 | `--no-console-letsencrypt`, `--no-platform-letsencrypt` | off | Keep a console off the gateway, bound to a local address (for example behind a VPN) |
 | `--console-bind`, `--platform-bind` | `127.0.0.1:3000`, `127.0.0.1:3001` | Local addresses of the consoles |
 | `--sync-host <host>` | `control.<domain>` | Name or IP under which other nodes reach the sync API |
@@ -146,6 +152,44 @@ OPNGW_DIR=/opt/opngw ./install.sh --non-interactive --version v0.2.0-dev.1 \
   (`deploy/compose/buildkit-privileged.yml` in `COMPOSE_FILE`). Use it only where rootless BuildKit
   cannot create its user namespace, such as an unprivileged LXC container: a compromised BuildKit is
   root on the host. A `docker-compose.override.yml` next to the compose file stays in effect.
+
+### TLS without a public CA
+
+An installation that Let's Encrypt cannot reach (a lab, an air-gapped site) still gets its
+certificates the way production does: the control plane's ACME client orders them, the gateways
+answer HTTP-01, DNS-01 goes through the tenant's DNS provider, and renewal is automatic. Only the
+CA changes.
+
+**The installation's own ACME directory** issues from the installation's root CA after real
+HTTP-01 and DNS-01 validation through your DNS:
+
+```bash
+./install.sh --non-interactive --domain opngw.lab --platform-domain admin.opngw.lab \
+  --sync-host control.opngw.lab \
+  --internal-acme --internal-acme-domains opngw.lab,app.lab \
+  --internal-acme-resolver 10.0.0.10:53 --internal-acme-bind 10.0.0.20:8446
+```
+
+- The directory is `https://control.opngw.lab:8446/acme/platform/directory` (the names `control`
+  and the sync host); the control plane uses it internally as `https://control:8446/…`.
+- Only names at or below `--internal-acme-domains` get certificates. Wildcards need DNS-01, that is,
+  a DNS provider of the tenant for the zone.
+- Devices and browsers trust one certificate: the installation's root CA (platform console →
+  **PKI**, or `.opngw/config/sync-ca.pem`). See [PKI](pki.md#platform-acme-directory).
+- Port 80 of the names must lead to this installation's gateway, and the resolver must answer for
+  them as your clients see them.
+- With `--internal-acme-bind` on a LAN address, other ACME clients on the network (Caddy, certbot,
+  cert-manager) can use the directory as well.
+
+**Another private CA** (step-ca, an enterprise CA with ACME) is used with its directory and the root
+of its TLS certificate:
+
+```bash
+./install.sh --domain opngw.lab --acme-directory https://ca.lan/acme/acme/directory \
+  --acme-ca-bundle /root/ca-root.pem
+```
+
+All of these settings are kept for `--update`. Nothing for TLS is downloaded from public services.
 
 ### Grow beyond one host
 

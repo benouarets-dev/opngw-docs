@@ -1,7 +1,7 @@
 ---
 title: Configuration
 description: The essential settings of control.toml, including the platform API, sessions, ACME, user directories, mail, email sending and routing, hosting and mobile app notifications.
-updated: 2026-12-04
+updated: 2026-12-05
 audience: operators
 tags: [configuration, control-toml, gateway-toml, settings]
 ---
@@ -103,6 +103,37 @@ dns_webhooks = ["https://dns-hook.example.com/acme/"]
 > [!WARNING]
 > Tenants choose the webhook URL of their DNS provider. List only services that are meant for
 > tenants in `dns_webhooks`.
+
+For a private CA, set its directory and the root of its TLS certificate:
+
+```toml title="control.toml"
+[acme]
+directory = "https://control:8446/acme/platform/directory"
+contact = []
+accept_terms = true
+ca_bundle = "/shared/sync-ca.pem"   # PEM: the only root trusted for the directory
+```
+
+## Own ACME directory
+
+The control plane can be the ACME CA itself, for installations without a public CA
+([ADR-0114](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0114-platform-acme-directory.md)).
+It issues from the installation's PKI after HTTP-01 and DNS-01 validation, on its own TLS listener.
+It needs `[pki]`.
+
+```toml title="control.toml"
+[acme_directory]
+address = "0.0.0.0:8446"
+names = ["control", "control.opngw.lab"]   # TLS certificate and URLs of the directory
+domains = ["opngw.lab", "app.lab"]         # names at or below these can be ordered
+resolver = "10.0.0.10:53"                  # validation DNS; default: the system resolver
+# validity_days = 30                       # 1 to 90
+# orders_per_hour = 300                    # per account
+# accounts_per_hour = 50                   # all clients together
+```
+
+The directory is `https://<name>:8446/acme/platform/directory`. Accounts need no external account
+binding: the challenges prove control of the names. Keep the listener on the private network.
 
 ## Platform routes
 
