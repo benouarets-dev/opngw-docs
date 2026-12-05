@@ -53,6 +53,7 @@ without Vite needs a `wrangler.jsonc` (diagnostic [`cloudflare_config_ts`](#clou
 | `hyperdrive` | `kind: postgres` resource (an instance of the environment), workerd's hyperdrive binding |
 | `vectorize` (`binding`, `index_name`) | `kind: vectorize` resource named after `index_name`, metric `cosine`, dimensions fixed by the first write ([vector search](../developers/vectorize.md)); stored in the project's PostgreSQL resource, or in `vectorize` added for it (info `store_added`; with several, the first: warning `store_chosen`) |
 | `browser` (`binding`) | `kind: browser` resource named after the binding: headless Chromium on the runners for `@cloudflare/puppeteer`, `@cloudflare/playwright` and quick actions ([Browser Run](../developers/browser.md)); `remote` is ignored |
+| `worker_loaders` (`binding`) | workerd's Worker Loader binding: `env.LOADER.get(id, () => ({ compatibilityDate, mainModule, modules, env, globalOutbound }))` loads a Worker from code into the same isolate host ([Worker Loaders](#worker-loaders)) |
 | `tail_consumers` (`service`, `environment`) | a `kind: service` resource `tail-<service>` per consumer, kept out of `env`: after each invocation the runner sends the Worker's trace events (logs, exceptions, outcome, the event) to the consumer's `tail(events, env, ctx)` ([Tail Workers](#tail-workers)) |
 | `assets` | served by the runner: `html_handling`, `not_found_handling`, `run_worker_first`, `_headers`, `_redirects` |
 | `[env.<name>]` | environment `<name>` deployed from the branch `<name>`; its `vars` override, its bindings join the top level's |
@@ -85,6 +86,21 @@ Workers); an RPC call through a service binding arrives as its request (`POST /.
 not as `{ rpcMethod }`; `cpuTime` and `wallTime` are 0, as in workerd; `streaming_tail_consumers` has no effect.
 In `opngw.yaml` the same is `OPNGW_TAIL_CONSUMERS` (service resources, comma-separated) and
 `OPNGW_SCRIPT_NAME` in the component's `env`.
+
+## Worker Loaders
+
+`worker_loaders: [{ binding }]` gives the Worker workerd's own Worker Loader binding:
+`env.LOADER.get(id, callback)` returns a stub of the Worker the callback describes
+(`compatibilityDate`, `compatibilityFlags`, `mainModule`, `modules` as source text or
+`{ js | cjs | text | data | json | wasm }`, `env`, `globalOutbound`), loaded once per `id` and
+binding; `getEntrypoint()` reaches its default export or a named one. A loaded Worker runs as an
+isolate of its own next to the Worker that loaded it, in the same isolate host: it sees only the
+`env` it was given, and without its own `globalOutbound` it reaches what the Worker reaches (public
+addresses only; `globalOutbound: null` cuts it off). Limits: the isolate host's memory limit
+covers the loaded Workers too; there is no CPU limit per loaded Worker (as for every isolate on
+opngw); workerd runs such hosts with `--experimental`, since workerd 1.20261113.1 marks the
+binding experimental; a host restart (a new deployment) empties every cache. In `opngw.yaml` the
+same is `OPNGW_WORKER_LOADERS` (binding names, comma-separated) in the component's `env`.
 
 ## Frameworks
 
@@ -178,7 +194,6 @@ planned for v0.2.0) and what to use until then:
 | `vpc_services` | tunnels and backbone (M29); until then a service binding to an opngw application |
 | `containers` | container instances behind Durable Objects (M23); until then a component in `opngw.yaml` |
 | `dispatch_namespaces` | Workers for Platforms (M23) |
-| `worker_loaders` | Worker Loaders (M23) |
 | `pipelines` | Pipelines into R2 as Iceberg tables (M23); until then a queue |
 | `unsafe` | — (Cloudflare internals) |
 
