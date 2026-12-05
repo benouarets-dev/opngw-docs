@@ -74,6 +74,25 @@ mail records. When Microsoft 365 or another provider receives mail at the apex a
 `routing_subdomain` is set, the `routing` step is `action_required` with the code `foreign_mx`
 and a suggested subdomain; sending works at once.
 
+In the console, **Email → Add domain** is this flow as a wizard in four steps; each step has
+its own URL (`…/email/new?domain=<domain>&step=dns|records|verify`), so a wizard left halfway
+reopens where it stopped:
+
+1. *Name and purpose*: the zone (your organization's domains as suggestions) and an optional
+   subdomain; *Sending*, *Receiving* or *Sending and receiving*; for receiving, an optional
+   subdomain to receive at and whether to receive where another provider's MX records are.
+2. *DNS*: *Automatic via* one of the tenant's Cloudflare or Technitium providers, or *Manual*.
+   Submitting this step adds the domain (and, with a provider, creates the records).
+3. *Records and plan*: every record the purpose needs with its last check, each value with a copy
+   button and *Copy all records* as zone file lines for manual DNS; with automatic DNS, what the
+   provider did (create, exists, managed, update, conflict) and the records it did not take, with
+   *Apply again* to retry and *Change DNS* to switch between a provider and manual.
+4. *Verify*: the steps `domain`, `dns`, `verification`, `sending` and `routing` with their status
+   and reason, and what to do next. *Verify* can be run as often as needed until the domain is
+   *Active*.
+
+A domain's page links to its wizard (**Onboarding**), also for domains added before the wizard.
+
 The sections below describe the individual steps the flow combines.
 
 ## Add a sending domain
@@ -97,10 +116,9 @@ opngw email sending enable mail.example.com --zone example.com   # prints the DN
 opngw email sending dns mail.example.com                          # the records and their check
 ```
 
-In the console,
-**Email → Add domain** asks for the same in two steps: *Select domain* (the zone, with your
-organization's domains as suggestions, and the subdomain — leave it blank for the top level),
-then *Verify and activate* with the records to add.
+In the console, **Email → Add domain** asks for the same in the wizard's first step (see
+[Onboard a domain in one flow](#onboard-a-domain-in-one-flow)): the zone, with your
+organization's domains as suggestions, and the subdomain — leave it blank for the top level.
 
 opngw creates a DKIM key for the domain (the private key stays in opngw's vault), looks at the
 mail records the zone already has, and answers with the domain's DNS plan, the records to create
