@@ -1,7 +1,7 @@
 ---
 title: Security hardening
 description: Complete the first setup, harden a production installation and keep the network boundaries between public, private and admin interfaces.
-updated: 2026-12-04
+updated: 2026-12-05
 audience: operators
 tags: [security, hardening, network, setup, passkeys]
 ---
@@ -17,6 +17,11 @@ threat model is in the repository:
    ```sh
    docker compose logs control | grep setup_token
    ```
+
+   It is logged once, when it is created, and stays valid across restarts until the first
+   administrator exists; only its SHA-256 is stored. `docker compose exec control opngw-control
+   setup-token --rotate` replaces it and prints the new one (on the host only: there is no API for
+   it before the first user exists). The setup deletes it.
 
 2. Open `/setup` on the **platform console** and enter the token. Register a hardware or platform
    passkey.

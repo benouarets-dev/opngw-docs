@@ -79,7 +79,16 @@ flowchart LR
 The installer keeps generated keys and settings in `.env` (mode `0600`) and the configuration in
 `.opngw/config`. Re-running it is safe: settings of the last run are the defaults of the next one.
 At the end it prints the one-time setup token for the platform console; if not, read it with
-`docker compose logs control | grep setup_token`.
+`docker compose logs control | grep setup_token`. The token stays valid across restarts and
+automatic updates until the first administrator exists, but the control plane logs it only once,
+when it creates it (only its hash is stored). When the log is gone (a recreated container), print
+a fresh one; the previous one stops working at once:
+
+```sh
+docker compose exec control opngw-control setup-token --rotate
+```
+
+`opngw-control setup-token` without `--rotate` only tells whether a token is pending.
 
 ### DNS records
 
