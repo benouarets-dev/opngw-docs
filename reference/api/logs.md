@@ -1,7 +1,7 @@
 ---
 title: "API: logs"
 description: "Traffic log, retention periods and log export."
-updated: 2026-12-04
+updated: 2026-12-05
 audience: [developers, administrators, operators]
 tags: [reference, api, logs]
 ---

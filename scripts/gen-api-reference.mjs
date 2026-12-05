@@ -18,8 +18,10 @@ for (const f of readdirSync(dir)) if (f.endsWith(".md") && f !== "index.md") rmS
 
 const METHODS = ["get", "post", "put", "patch", "delete"]
 const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
-const oneLine = (s = "") => s.replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|").trim()
-const sentence = (s) => (s && !/[.!?)]$/.test(s) ? s + "." : s)
+// Rustdoc links such as [`Type`] become plain code.
+const oneLine = (s = "") =>
+  s.replace(/\s*\n\s*/g, " ").replace(/\[(`[^`]+`)\](?![(\[])/g, "$1").replace(/\|/g, "\\|").trim()
+const sentence = (s) => (s && !/[.!?]$/.test(s) ? s + "." : s)
 // Group by the path up to its second literal segment, e.g. /tenants/{tenant}/applications.
 function groupOf(p) {
   const parts = p.replace(/^\/api\/v1\//, "").split("/")
@@ -33,8 +35,30 @@ function groupOf(p) {
   while (out.length > 1 && out[out.length - 1].startsWith("{")) out.pop()
   return out.join("/")
 }
-const TITLES = { pki: "PKI", acme: "ACME", apis: "APIs", sso: "SSO" }
+const TITLES = { pki: "PKI", acme: "ACME", apis: "APIs", sso: "SSO", kv: "KV", changes: "Database changes" }
 const tags = new Map((spec.tags ?? []).map((t) => [t.name, t.description ?? ""]))
+// Areas of an application environment that get a page of their own instead of staying under their
+// tag (applications), placed right after it. The first match wins.
+const SPLITS = [
+  { tag: "workflows", test: /\/environments\/\{environment\}\/workflows\//,
+    description: "Workflow instances of an application environment: start, inspect, pause, resume, retry, restart, terminate, send events" },
+  { tag: "queues", test: /\/environments\/\{environment\}\/queues(\/|$)/,
+    description: "Queues of an application environment: messages, deliveries, purge and redrive" },
+  { tag: "kv", test: /\/environments\/\{environment\}\/kv(\/|$)/,
+    description: "KV namespaces of an application environment: keys and values" },
+  { tag: "changes", test: /\/environments\/\{environment\}\/changes(\/|$)/,
+    description: "Database change streams of an application environment: streams, pending events, webhooks and their deliveries" },
+]
+// Descriptions for tags the OpenAPI document does not describe.
+const DESCRIPTIONS = {
+  acme: "ACME accounts, orders and the internal ACME server",
+  apis: "APIs and their versions",
+  billing: "Plans, subscriptions, invoices and payment providers",
+  platform: "Platform administration (platform console)",
+  sso: "Console single sign-on and SCIM",
+  "user directories": "User directories, their applications, organizations and people",
+}
+const splitOf = (p) => SPLITS.find((s) => s.test.test(p))
 
 // Only the versioned paths; /api/... with ?api-version=1 are the same operations.
 const byTag = new Map()
@@ -43,14 +67,19 @@ for (const [p, ops] of Object.entries(spec.paths)) {
   for (const m of METHODS) {
     const op = ops[m]
     if (!op) continue
-    for (const t of op.tags ?? ["other"]) {
+    for (const t of splitOf(p) ? [splitOf(p).tag] : op.tags ?? ["other"]) {
       if (!byTag.has(t)) byTag.set(t, [])
       byTag.get(t).push({ method: m.toUpperCase(), path: p, op })
     }
   }
 }
 
-const order = [...tags.keys(), ...[...byTag.keys()].filter((t) => !tags.has(t)).sort()]
+for (const s of SPLITS) tags.set(s.tag, s.description)
+const splitTags = new Set(SPLITS.map((s) => s.tag))
+const declared = [...tags.keys()].filter((t) => !splitTags.has(t))
+const at = declared.indexOf("applications") + 1
+declared.splice(at, 0, ...SPLITS.map((s) => s.tag))
+const order = [...declared, ...[...byTag.keys()].filter((t) => !tags.has(t)).sort()]
 const pages = []
 for (const tag of order) {
   const ops = byTag.get(tag)
@@ -58,7 +87,7 @@ for (const tag of order) {
   // Group by the path below the tenant or organization, so related endpoints stay together.
   ops.sort((a, b) => a.path.localeCompare(b.path) || METHODS.indexOf(a.method.toLowerCase()) - METHODS.indexOf(b.method.toLowerCase()))
   const title = TITLES[tag] ?? tag.charAt(0).toUpperCase() + tag.slice(1)
-  const description = sentence(tags.get(tag) || `${title} endpoints of the management API`)
+  const description = sentence(tags.get(tag) || DESCRIPTIONS[tag] || `${title} endpoints of the management API`)
   let out = `---
 title: "API: ${TITLES[tag] ?? tag}"
 description: ${JSON.stringify(description)}

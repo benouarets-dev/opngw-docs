@@ -33,7 +33,8 @@ curl -s https://app.opngw.com/api/v1/openapi.json
 
 It is an OpenAPI 3.1 document grouped by tags. The pages in this section are generated from it
 (`scripts/gen-api-reference.mjs` in the documentation repository), so when in doubt, the document
-of your installation wins.
+of your installation wins. Workflows, queues, KV and database changes of an application
+environment carry the tag `applications` in the document and have pages of their own here.
 
 | Tag | Contents |
 | --- | --- |
@@ -45,12 +46,18 @@ of your installation wins.
 | [firewall](firewall.md) | Custom firewall rules and named lists |
 | [apis](apis.md) | APIs and their versions |
 | [applications](applications.md) | Hosted applications and their manifests |
+| [workflows](workflows.md) | Workflow instances of an environment |
+| [queues](queues.md) | Queues of an environment: messages, deliveries, purge, redrive |
+| [kv](kv.md) | KV namespaces of an environment: keys and values |
+| [changes](changes.md) | Database change streams, pending events and database webhooks |
 | [storage](storage.md) | Object storage buckets and access keys |
 | [databases](databases.md) | SQLite databases and tokens, managed PostgreSQL |
 | [registry](registry.md) | Image registries of the organizations |
 | [email](email.md) | Email sending: domains, sending keys, messages |
+| [billing](billing.md) | Plans, subscriptions, invoices and payment providers |
 | [email-routing](email-routing.md) | Email routing: routing domains, rules, destination addresses, activity |
 | [logs](logs.md) | Traffic log, retention periods and log export |
+| [browser](browser.md) | Browser Run: limits, egress, sessions and Live View |
 | [sso](sso.md) | Console single sign-on and SCIM |
 | [user directories](user-directories.md) | User directories, applications and people |
 | [platform](platform.md) | Platform administration (platform console) |

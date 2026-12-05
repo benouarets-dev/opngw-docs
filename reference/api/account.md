@@ -1,7 +1,7 @@
 ---
 title: "API: account"
 description: "Setup, sign-in and own account."
-updated: 2026-12-04
+updated: 2026-12-05
 audience: [developers, administrators, operators]
 tags: [reference, api, account]
 ---

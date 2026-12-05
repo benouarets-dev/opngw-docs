@@ -1,7 +1,7 @@
 ---
 title: "API: organizations"
 description: "Organizations, tenants, members, audit."
-updated: 2026-12-04
+updated: 2026-12-05
 audience: [developers, administrators, operators]
 tags: [reference, api, organizations]
 ---

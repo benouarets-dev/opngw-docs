@@ -25,6 +25,14 @@ items:
         href: api/firewall.md
       - name: Applications
         href: api/applications.md
+      - name: Workflows
+        href: api/workflows.md
+      - name: Queues
+        href: api/queues.md
+      - name: KV
+        href: api/kv.md
+      - name: Database changes
+        href: api/changes.md
       - name: Storage
         href: api/storage.md
       - name: Databases
@@ -33,10 +41,14 @@ items:
         href: api/registry.md
       - name: Email
         href: api/email.md
+      - name: Billing
+        href: api/billing.md
       - name: Email routing
         href: api/email-routing.md
       - name: Logs
         href: api/logs.md
+      - name: Browser
+        href: api/browser.md
       - name: ACME
         href: api/acme.md
       - name: APIs

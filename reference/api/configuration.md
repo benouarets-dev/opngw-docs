@@ -1,7 +1,7 @@
 ---
 title: "API: configuration"
 description: "Gateway configuration, deployments, nodes."
-updated: 2026-12-04
+updated: 2026-12-05
 audience: [developers, administrators, operators]
 tags: [reference, api, configuration]
 ---
