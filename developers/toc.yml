@@ -43,6 +43,8 @@ items:
         href: durable-objects.md
       - name: Vector search
         href: vectorize.md
+      - name: Browser Run
+        href: browser.md
       - name: SDK and Strata
         href: sdk.md
   - name: Messaging

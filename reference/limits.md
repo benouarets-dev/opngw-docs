@@ -50,6 +50,22 @@ As Cloudflare Vectorize's ([vector search](../developers/vectorize.md)):
 | Filter | under 2048 bytes |
 | Statement time in the store | 30 seconds |
 
+## Browser Run
+
+Per tenant, set by the installation's operators (`PUT /api/v1/tenants/{tenant}/browser/limits`);
+enforced per runner ([Browser Run](../developers/browser.md)):
+
+| What | Default | Range |
+| --- | --- | --- |
+| Concurrent sessions | 10 | 1–200 |
+| New sessions per minute | 60 | 1–180 |
+| Longest `keep_alive` | 10 minutes | 10 seconds – 20 minutes |
+| Quick actions per minute | 600 | 1–1800 |
+| Quick action request body | 32 MiB | |
+| `actionTimeout`, `waitForTimeout`, `waitForSelector.timeout` | | up to 120 seconds |
+| `gotoOptions.timeout` | 30 seconds | up to 60 seconds |
+| Browser container | 1 CPU, 1 GiB memory, 2 GiB `/tmp` | |
+
 ## Deployments
 
 | What | Limit |

@@ -52,6 +52,7 @@ without Vite needs a `wrangler.jsonc` (diagnostic [`cloudflare_config_ts`](#clou
 | `images` (`binding`) | a pass-through Images binding: `info()` reads format and size, `output()` returns the image unchanged (warning `images_passthrough`) |
 | `hyperdrive` | `kind: postgres` resource (an instance of the environment), workerd's hyperdrive binding |
 | `vectorize` (`binding`, `index_name`) | `kind: vectorize` resource named after `index_name`, metric `cosine`, dimensions fixed by the first write ([vector search](../developers/vectorize.md)); stored in the project's PostgreSQL resource, or in `vectorize` added for it (info `store_added`; with several, the first: warning `store_chosen`) |
+| `browser` (`binding`) | `kind: browser` resource named after the binding: headless Chromium on the runners for `@cloudflare/puppeteer`, `@cloudflare/playwright` and quick actions ([Browser Run](../developers/browser.md)); `remote` is ignored |
 | `assets` | served by the runner: `html_handling`, `not_found_handling`, `run_worker_first`, `_headers`, `_redirects` |
 | `[env.<name>]` | environment `<name>` deployed from the branch `<name>`; its `vars` override, its bindings join the top level's |
 
@@ -140,7 +141,6 @@ planned for v0.2.0) and what to use until then:
 | Key | Planned |
 | --- | --- |
 | `ai` | an `ai` binding with an AI gateway to your own provider keys (M30) |
-| `browser` | Browser Run (M28) |
 | `media` | Images and Stream (M30) |
 | `vpc_services` | tunnels and backbone (M29); until then a service binding to an opngw application |
 | `containers` | container instances behind Durable Objects (M23); until then a component in `opngw.yaml` |
