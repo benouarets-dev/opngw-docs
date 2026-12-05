@@ -139,6 +139,10 @@ A browser reaches public internet addresses only. Requests to private networks (
 the cloud metadata service at 169.254.169.254, and the addresses of the runner and the control
 plane are refused: the page shows a refusal, a TLS connection fails with
 `net::ERR_TUNNEL_CONNECTION_FAILED`, and a quick action answers 422 with code 2002.
+Names are resolved by the runner's host, after which only public addresses are connected to. A
+name the runner's resolver does not know, or a host that does not answer, fails the same way for
+TLS; a plain HTTP page then says which of the two happened (status 502) instead of the refusal
+(status 403).
 
 If an environment's browser must reach a private service (an intranet page to render, say), the
 installation's operators can open specific networks for it:
