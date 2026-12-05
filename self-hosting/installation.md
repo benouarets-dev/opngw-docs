@@ -112,7 +112,9 @@ Point these names at the server before you run the installer, so that certificat
 | `--allow-registries <list>` | `localhost:5000,docker.io/library` | Image repositories the runner may pull from, comma separated; add for example `ghcr.io/acme` |
 | `--install-docker` | off | Install Docker Engine on Ubuntu or Debian without asking |
 | `--build`, `--no-build` | `--no-build` | Build the images from source, or pull the published ones |
-| `--registry <prefix>`, `--tag <tag>` | the release's images | Image source |
+| `--registry <prefix>`, `--tag <tag>` | the release's images | Image source; the prefix is kept for updates |
+| `--releases-api <url>`, `--repo-url <url>` | GitHub | Where releases are found and fetched from (a mirror; kept for updates) |
+| `--buildkit <rootless\|privileged>` | `rootless` | `privileged` only where rootless BuildKit cannot run, such as an LXC container (not for production) |
 | `--configure-only` | off | Write configuration, keys and host firewall, then stop; start later with `docker compose up -d` |
 | `--non-interactive` | off | Fail instead of asking for missing values |
 | `--update`, `--version`, `--channel` | – | Update an installation (see [Updates](updates.md)) |
@@ -121,6 +123,29 @@ The runner pins PostgreSQL 16, 17 and 18 images by digest (`[hosting] postgres_i
 cannot pull is not offered. `install.sh` also pins the release's `workerd` image for the runner's
 isolate hosts (`OPNGW_WORKERD_IMAGE` in `.env`; with `--build` it is built from the agent's
 repository); without it, isolate components do not run.
+
+### Installations without GitHub
+
+An installation on a private network (a lab, an air-gapped site) can take its releases from sources
+of its own:
+
+```bash
+OPNGW_DIR=/opt/opngw ./install.sh --non-interactive --version v0.2.0-dev.1 \
+  --domain opngw.lab --console-domain app.opngw.lab --platform-domain platform.opngw.lab \
+  --repo-url git://mirror.lan/opngw.git \
+  --releases-api http://mirror.lan/api/releases \
+  --registry registry.lan:5006/opngw
+```
+
+- `--repo-url` is the Git repository the installer clones and updates fetch from; `--releases-api`
+  answers like GitHub's releases API (`tag_name`, `prerelease`, `draft`, `body`) and also lists the
+  releases the platform console offers (`[updates] releases_url`). Both are kept in `.env`.
+- `--registry` holds the release images (`<prefix>/control:<version>`, …, `workerd`); the host's
+  Docker Engine must trust and be signed in to it. The images are named by the release installed.
+- `--buildkit privileged` replaces rootless BuildKit with a privileged container
+  (`deploy/compose/buildkit-privileged.yml` in `COMPOSE_FILE`). Use it only where rootless BuildKit
+  cannot create its user namespace, such as an unprivileged LXC container: a compromised BuildKit is
+  root on the host. A `docker-compose.override.yml` next to the compose file stays in effect.
 
 ### Grow beyond one host
 
