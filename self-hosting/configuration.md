@@ -117,6 +117,11 @@ refused. The list is checked again on every use: removing a prefix stops existin
 allowed_urls = ["http://10.0.0.10:5380/"]
 ```
 
+`install.sh --technitium-urls http://10.0.0.10:5380/` writes this section and keeps it for later
+runs and updates (`./install.sh --configure-only --technitium-urls …` on an existing installation,
+then `docker compose restart control console login platform`: the consoles and the sign-in
+pages share the network of `control` and lose it when only `control` restarts).
+
 > [!WARNING]
 > Tenants choose the URL of their provider. List only DNS servers that are meant for tenants –
 > never an address you would not let a tenant reach.
