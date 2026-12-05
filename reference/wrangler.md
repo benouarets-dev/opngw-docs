@@ -36,6 +36,7 @@ The dry run is `POST /api/v1/tenants/{tenant}/applications/translate`.
 | `durable_objects.bindings`, `migrations` | `kind: durable_object` resource (SQLite-backed) |
 | `workflows` | a `kind: workflow` component running the class, and a `kind: workflow` resource |
 | `services` | `kind: service` resource: the application named `service`, component `worker` |
+| `send_email` (`name`, `destination_address`, `allowed_destination_addresses`, `allowed_sender_addresses`) | `kind: email` resource named after `name`, the address fields as they are (opngw's email binding) |
 | `hyperdrive` | `kind: postgres` resource (an instance of the environment), workerd's hyperdrive binding |
 | `assets` | served by the runner: `html_handling`, `not_found_handling`, `run_worker_first`, `_headers`, `_redirects` |
 | `[env.<name>]` | environment `<name>` deployed from the branch `<name>`; its `vars` override, its bindings join the top level's |
@@ -66,7 +67,8 @@ Neither `opngw.yaml` nor a Wrangler file is in the directory. Check the applicat
 ### invalid_config (error)
 
 The file does not parse, or a required value is missing or malformed (a binding without a name,
-a Worker without `name`, neither `main` nor `assets`, an unknown `html_handling`). The message
+a Worker without `name`, neither `main` nor `assets`, an unknown `html_handling`, an address of
+`send_email` that is not `local@domain`, more than 100 addresses in one of its lists). The message
 names the value.
 
 <a id="missing_compatibility_date"></a>
@@ -99,7 +101,7 @@ The date is newer than opngw's workerd; the Worker runs with the behaviour of wo
 
 The binding has no opngw equivalent: `ai`, `vectorize`, `browser`, `images`,
 `analytics_engine_datasets`, `dispatch_namespaces`, `mtls_certificates`, `pipelines`,
-`secrets_store_secrets`, `ratelimits`, `containers`, `send_email`, `version_metadata`,
+`secrets_store_secrets`, `ratelimits`, `containers`, `version_metadata`,
 `worker_loaders`, `vpc_services`, `media`, `tail_consumers`, `unsafe`. The message says what to use
 instead.
 
@@ -159,7 +161,8 @@ A `*` is allowed only as `*.<domain>` or at the end of the path.
 
 ### binding_conflict (error)
 
-One binding name is used twice, as two kinds in two environments, or as a variable as well.
+One binding name is used twice, as two kinds in two environments, or as a variable as well; or a
+`send_email` binding sets both `destination_address` and `allowed_destination_addresses`.
 
 <a id="too_many"></a>
 
