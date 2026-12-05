@@ -264,7 +264,8 @@ file, so edit it like any [manifest](manifest.md). Delete it to go back to the t
 | `send_email` | Refused until the email binding exists ([`unsupported_binding`](../../reference/wrangler.md#unsupported_binding)) | Send through the [email API](../email.md) instead |
 | `limits.cpu_ms` | Not enforced ([`not_enforced`](../../reference/wrangler.md#not_enforced)) | A stalled isolate host is replaced by the watchdog |
 | `observability`, `logpush`, `placement`, `usage_model`, `account_id`, `workers_dev` with routes, … | No effect ([`no_effect`](../../reference/wrangler.md#no_effect)) | Logs are in `opngw logs` |
-| `ai`, `vectorize`, `browser`, `images`, `analytics_engine_datasets`, `dispatch_namespaces`, `mtls_certificates`, `pipelines`, `secrets_store_secrets`, `ratelimits`, `containers`, `version_metadata`, `worker_loaders`, `vpc_services`, `media`, `tail_consumers`, `unsafe` | Refused ([`unsupported_binding`](../../reference/wrangler.md#unsupported_binding)) | The message names what opngw has instead, if anything |
+| `dispatch_namespaces` | [Workers for Platforms](../../reference/wrangler.md#dispatch-namespaces): user Workers uploaded through the dispatch API, run with `env.<binding>.get(name)`, outbound Workers and `limits.subRequests` | User Workers get variables only; `limits.cpuMs` is not enforced; at most 10 MiB per user Worker |
+| `ai`, `containers`, `pipelines`, `vpc_services`, `unsafe` | Refused ([`unsupported_binding`](../../reference/wrangler.md#unsupported_binding)) | The message names what opngw has instead, if anything |
 | `node_compat: true` | Refused ([`node_compat_legacy`](../../reference/wrangler.md#node_compat_legacy)) | Use the `nodejs_compat` flag |
 | `wasm_modules`, `text_blobs`, `data_blobs`, service-worker syntax | Refused ([`service_worker_format`](../../reference/wrangler.md#service_worker_format)) | Use ES modules with `export default` |
 

@@ -56,6 +56,7 @@ without Vite needs a `wrangler.jsonc` (diagnostic [`cloudflare_config_ts`](#clou
 | `vectorize` (`binding`, `index_name`) | `kind: vectorize` resource named after `index_name`, metric `cosine`, dimensions fixed by the first write ([vector search](../developers/vectorize.md)); stored in the project's PostgreSQL resource, or in `vectorize` added for it (info `store_added`; with several, the first: warning `store_chosen`) |
 | `browser` (`binding`) | `kind: browser` resource named after the binding: headless Chromium on the runners for `@cloudflare/puppeteer`, `@cloudflare/playwright` and quick actions ([Browser Run](../developers/browser.md)); `remote` is ignored |
 | `worker_loaders` (`binding`) | workerd's Worker Loader binding: `env.LOADER.get(id, () => ({ compatibilityDate, mainModule, modules, env, globalOutbound }))` loads a Worker from code into the same isolate host ([Worker Loaders](#worker-loaders)) |
+| `dispatch_namespaces` (`binding`, `namespace`, `outbound`) | Workers for Platforms: a hidden `kind: kv` resource `dispatch-<namespace>` holds the user Workers you upload through the [dispatch API](#dispatch-namespaces); `env.<binding>.get(name)` runs them; `outbound` becomes a hidden `kind: service` resource `dispatch-outbound-<service>` ([dispatch namespaces](#dispatch-namespaces)) |
 | `tail_consumers` (`service`, `environment`) | a `kind: service` resource `tail-<service>` per consumer, kept out of `env`: after each invocation the runner sends the Worker's trace events (logs, exceptions, outcome, the event) to the consumer's `tail(events, env, ctx)` ([Tail Workers](#tail-workers)) |
 | `assets` | served by the runner: `html_handling`, `not_found_handling`, `run_worker_first`, `_headers`, `_redirects` |
 | `[env.<name>]` | environment `<name>` deployed from the branch `<name>`; its `vars` override, its bindings join the top level's |
@@ -124,6 +125,51 @@ covers the loaded Workers too; there is no CPU limit per loaded Worker (as for e
 opngw); workerd runs such hosts with `--experimental`, since workerd 1.20261113.1 marks the
 binding experimental; a host restart (a new deployment) empties every cache. In `opngw.yaml` the
 same is `OPNGW_WORKER_LOADERS` (binding names, comma-separated) in the component's `env`.
+
+## Dispatch namespaces
+
+`dispatch_namespaces: [{ binding, namespace, outbound? }]` (Workers for Platforms) lets a dispatch
+Worker run Workers your customers upload. Each namespace is a KV namespace of the environment,
+`dispatch-<namespace>` (the namespace as a label, at most 54 characters; two bindings of one
+namespace share it), hidden from `env`.
+
+Upload a user Worker with Cloudflare's script upload body (`multipart/form-data`: a `metadata`
+part with `main_module`, `compatibility_date`, `compatibility_flags`, `bindings`, `tags`, and one
+part per module, named after the module) to opngw's API (permission `config:deploy`, audited):
+
+```sh
+curl -X PUT -H "authorization: Bearer $OPNGW_TOKEN" \
+  -F 'metadata={"main_module":"index.js","compatibility_date":"2025-06-01","bindings":[{"type":"plain_text","name":"PLAN","text":"pro"}]};type=application/json' \
+  -F 'index.js=@index.js;type=application/javascript+module' \
+  https://<console>/api/v1/tenants/<tenant>/applications/<app>/environments/production/dispatch/customers/scripts/customer-1
+```
+
+`GET …/dispatch` lists the environment's namespaces, `GET …/dispatch/<namespace>/scripts` its
+user Workers (`cursor` = the last name, `limit` 1–1000), `GET` and `DELETE …/scripts/<script>` one.
+Module parts by content type: `application/javascript+module` (ES module),
+`application/javascript` (CommonJS), `text/plain`, `application/json`,
+`application/octet-stream`, `application/wasm`. The environment must be deployed with the
+namespace first.
+
+In the dispatch Worker, `env.DISPATCHER.get(name, {}, { limits, outbound })` returns a stub:
+`fetch()` and RPC methods of a default `WorkerEntrypoint` class run the newest upload (picked up
+at the next call); an unknown name fails with `Worker not found.`. A user Worker sees only its
+`plain_text`, `secret_text` and `json` bindings. Every subrequest it makes goes through the
+dispatch Worker's isolate: `limits.subRequests` is enforced (`Too many subrequests.`), and with
+`outbound: { service, environment?, parameters }` it reaches that Worker's `fetch()` with its
+original URL and the call's `options.outbound` values of the declared `parameters` in `env`.
+Without an outbound Worker it goes out as the dispatch Worker's own fetches do (public addresses
+only).
+
+Limits: a user Worker has at most 10 MiB (modules and variables), 200 modules, 64 bindings and 8
+tags; script names are 1 to 63 lowercase letters, digits, `-` and `_`; at most 8 namespaces per
+Worker. `limits.cpuMs` is not enforced; user Workers get no other bindings (KV, R2, services,
+Durable Objects), no named entrypoints, no `scheduled`/`queue` events and no `connect()`;
+service-worker syntax and Python are refused; secrets are stored in the namespace like the code.
+`wrangler deploy --dispatch-namespace` (Cloudflare's own API) does not reach opngw: upload with
+the API above. Hosts with a dispatch namespace run workerd with `--experimental`, as for Worker
+Loaders. In `opngw.yaml` the same is the KV resource plus `OPNGW_DISPATCH`
+(`{"<binding>": {"kv", "namespace", "outbound"?, "parameters"?}}`) in the component's `env`.
 
 ## Frameworks
 
@@ -215,7 +261,6 @@ planned for v0.2.0) and what to use until then:
 | `ai` | an `ai` binding with an AI gateway to your own provider keys (M30) |
 | `vpc_services` | tunnels and backbone (M29); until then a service binding to an opngw application |
 | `containers` | container instances behind Durable Objects (M23); until then a component in `opngw.yaml` |
-| `dispatch_namespaces` | Workers for Platforms (M23) |
 | `pipelines` | Pipelines into R2 as Iceberg tables (M23); until then a queue |
 | `unsafe` | — (Cloudflare internals) |
 
