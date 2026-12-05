@@ -53,6 +53,12 @@ Without `resources` a container gets 1 GiB of memory and one CPU core.
 - Images are pinned by digest and run without privileges.
 - Each application environment has its own private network; components reach each other by
   name (`http://api`).
+- Internal DNS (opngw ADR-0118) also names them with their application and environment:
+  `api.<application>.internal` in the same environment, `api.<environment>.<application>.internal`
+  in another environment of yours on the same runner (`db.production.shop.internal`). Binding
+  names resolve the same way. Other tenants' names do not exist for you, and `smtp.opngw` names
+  opngw's [SMTP submission](../email.md). Names change with deployments: their TTL is 5 seconds.
+  Containers created before the installation enabled internal DNS get it with the next deployment.
 - `start` replaces the image's `CMD`.
 - `OPNGW_APPLICATION`, `OPNGW_ENVIRONMENT`, `OPNGW_COMPONENT` and `OPNGW_REPLICA` are set.
 - Listen on the declared port on all interfaces of the container.

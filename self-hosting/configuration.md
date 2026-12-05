@@ -394,8 +394,10 @@ key = "/etc/opngw/smtp.key"
 ```
 
 `AUTH` is offered only over TLS and takes sending keys created for SMTP. `smtp.opngw` is a private
-name: until opngw's internal DNS serves it, resolve it to the control plane on the application
-hosts yourself (or set `hostname` to a private name of yours). Never publish it as an MX.
+name that the runners' [internal DNS](#internal-dns) answers with
+`[hosting.internal_dns] service_addresses`; set them to the address under which application
+containers reach the control plane (the host firewall drops private destinations by default), or
+set `hostname` to a private name of yours. Never publish it as an MX.
 
 ### Bounces, complaints and unsubscribe links
 
@@ -507,6 +509,35 @@ at the gateways; certificates come with `[acme]`). Without `host`, playback is u
 `/api/v1/stream/play/` of the console origin. Without `transcoder_image`, uploaded videos wait in
 `queued`. Runners run the transcoder with Docker on the default bridge network, so they must
 reach `host` (or `job_url`).
+
+## Internal DNS
+
+```toml title="control.toml"
+[hosting.internal_dns]                     # ADR-0118; on by default
+upstreams = ["9.9.9.9", "149.112.112.112"]   # ip or ip:port, at most 4; default: the host's resolvers
+service_addresses = ["10.0.0.2"]           # smtp.opngw; none without it
+ttl_seconds = 60                           # services and node names (components: 5 s)
+# enabled = false                          # no internal DNS
+```
+
+Each runner host runs a resolver container, `opngw-dns` (`opngw-agent dns`, service `dns` in
+`docker-compose.yml`). The runner attaches it to every application network at the network's
+`.254` and makes it the DNS server of the containers it creates; it answers from the zone in the
+runner's signed assignment, so it keeps answering while the control plane is away:
+
+| Name | Answer | Who |
+| --- | --- | --- |
+| `<component>.<environment>.<application>.internal` | the component's containers, or the bindings proxy for a binding name | the owning tenant |
+| `<component>.<application>.internal` | the same in the caller's environment | the owning tenant |
+| `smtp.opngw` | `service_addresses` while SMTP submission runs | every tenant |
+| `<node>.node.opngw` | the node's address (from its runner connection) | the platform view |
+
+Every other name is forwarded byte for byte to the upstreams, so DNSSEC records and the `AD` flag
+pass through; `.internal`, `.opngw` and single-label names never leave the host. The resolver
+answers only on its address in each network and only to that network's subnet; it publishes
+nothing on the host. For the platform view (node names), start it with
+`--platform-listen <its opngw address>:53`. Runners need agent 0.1.6 or later (`OPNGW_DNS_CONTAINER`,
+`OPNGW_DNS_DIR`).
 
 ## Staged rollouts
 

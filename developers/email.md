@@ -689,8 +689,8 @@ The message goes through the same checks, limits and audit as the HTTPS API, and
 domain's setting for suppressed recipients; the SMTP answer names the refusal (`550 5.7.1` sender
 not allowed, `550 5.1.1` suppressed recipient, `451 4.7.0` rate limit, `552 5.3.4` too large,
 `452 4.5.3` too many recipients). `smtp.opngw` is never a public MX: it resolves only inside
-opngw. Until your installation runs opngw's internal DNS, your operator gives you the host to
-use instead.
+opngw, through the internal DNS of your application's containers. If your installation does not
+publish it there, your operator gives you the host to use instead.
 
 ## Suppression list
 
