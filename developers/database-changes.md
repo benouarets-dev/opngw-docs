@@ -160,6 +160,27 @@ export default {
 | `GET` | `…/deliveries?limit=&cursor=` | Batches, newest first (`delivered`, `failed` or `dropped`, the first and last cursor, the error); the 100 newest are kept (`config:read`) |
 | `POST` | `…/retry` | A failing webhook tries again at the next pass instead of after its backoff (`config:deploy`, audited) |
 
+## In the console
+
+Under an application's **Environments** tab, an environment with a SQLite or
+PostgreSQL resource links **Database changes** among its data stores; a PostgreSQL instance's page
+of an application links it as well (**Changes**).
+
+- **Database changes** shows each stream's state (status, engine, tables, retention, events kept,
+  oldest event, newest cursor, last pass) and a **live tail** from the stream's newest event on:
+  newest first, filtered by table and operation, with **Pause**, **Resume** and **Clear**; open an
+  event for its `record` and `old_record`. The tail reads the events API like any client and
+  consumes nothing.
+- **Database webhooks** lists every webhook of the environment with its target, tables and
+  events, state (delivering, failing with attempts and the next try, no events yet) and the
+  delivered and dropped counts. A webhook's name opens its delivery log (paged); **Retry now**
+  lets a failing webhook try again at the next pass (`config:deploy`).
+
+Webhooks are part of the manifest, so the console does not create, edit or delete them: change
+`changes.webhooks` in `opngw.yaml` and deploy. They deliver into queues and workflows, not to
+HTTP endpoints, so there is no signing secret and no test delivery; to see one arrive, change a
+row and watch the live tail and the target queue.
+
 ## PostgreSQL instances
 
 Every PostgreSQL instance opngw runs starts with `wal_level=logical` and a role
