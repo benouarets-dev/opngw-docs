@@ -125,6 +125,10 @@ console, the updater and automatic updates use the same sources.
   `draft`, `prerelease`, `published_at`, `html_url`. A static file served over HTTP(S) is enough.
 - **Mirror:** a Git repository with the tag `v<version>` of every release in the feed.
 - **Registry:** the images `<registry>/{control,gateway,edge,agent,console,platform,login,updater,workerd}:<version>`.
+  For a registry with a login, sign in (`docker login`) as the user who runs `install.sh` before
+  running it: the installer copies that Docker configuration to `.opngw/docker/config.json`, which
+  the updater uses for the next releases (not possible with a credential helper such as
+  `credsStore`).
 
 Publish the images first, then the tag, then add the release to the feed: installations act on the
 feed. For dev builds, set the version at build time with `OPNGW_BUILD_VERSION=<version>` (cargo), so
