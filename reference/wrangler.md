@@ -57,6 +57,7 @@ without Vite needs a `wrangler.jsonc` (diagnostic [`cloudflare_config_ts`](#clou
 | `browser` (`binding`) | `kind: browser` resource named after the binding: headless Chromium on the runners for `@cloudflare/puppeteer`, `@cloudflare/playwright` and quick actions ([Browser Run](../developers/browser.md)); `remote` is ignored |
 | `worker_loaders` (`binding`) | workerd's Worker Loader binding: `env.LOADER.get(id, () => ({ compatibilityDate, mainModule, modules, env, globalOutbound }))` loads a Worker from code into the same isolate host ([Worker Loaders](#worker-loaders)) |
 | `dispatch_namespaces` (`binding`, `namespace`, `outbound`) | Workers for Platforms: a hidden `kind: kv` resource `dispatch-<namespace>` holds the user Workers you upload through the [dispatch API](#dispatch-namespaces); `env.<binding>.get(name)` runs them; `outbound` becomes a hidden `kind: service` resource `dispatch-outbound-<service>` ([dispatch namespaces](#dispatch-namespaces)) |
+| `pipelines` (`binding`, `pipeline`) | a hidden `kind: queue` resource `pipeline-<pipeline>` the Worker consumes itself and a hidden bucket `pipelines`: `env.<binding>.send(records)` ends up as gzip NDJSON files in the bucket ([pipelines](#pipelines)) |
 | `tail_consumers` (`service`, `environment`) | a `kind: service` resource `tail-<service>` per consumer, kept out of `env`: after each invocation the runner sends the Worker's trace events (logs, exceptions, outcome, the event) to the consumer's `tail(events, env, ctx)` ([Tail Workers](#tail-workers)) |
 | `assets` | served by the runner: `html_handling`, `not_found_handling`, `run_worker_first`, `_headers`, `_redirects` |
 | `[env.<name>]` | environment `<name>` deployed from the branch `<name>`; its `vars` override, its bindings join the top level's |
@@ -171,6 +172,32 @@ the API above. Hosts with a dispatch namespace run workerd with `--experimental`
 Loaders. In `opngw.yaml` the same is the KV resource plus `OPNGW_DISPATCH`
 (`{"<binding>": {"kv", "namespace", "outbound"?, "parameters"?}}`) in the component's `env`.
 
+## Pipelines
+
+`pipelines: [{ binding, pipeline }]` gives the Worker Cloudflare's stream binding:
+`await env.STREAM.send([{ … }, { … }])` takes an array of JSON objects and resolves once they are
+stored durably. Each pipeline is a queue of the environment, `pipeline-<pipeline>` (the name or
+id as a label, at most 54 characters), that the Worker consumes itself in batches of up to 100
+records or 30 s; each batch becomes one file in the bucket `pipelines` (or `pipelines-2`… when
+the project has a resource of that name):
+
+```text
+<pipeline>/dt=2026-12-05/hr=14/<first record's time in ms>-<first message id>.json.gz
+```
+
+gzip-compressed newline-delimited JSON, one record per line, partitioned by UTC date and hour
+(Hive style: DuckDB, Spark and Trino read it as a table). Read the files with the bucket's S3
+API or the console. The Worker's own `queue()` handler never sees a pipeline's batches.
+
+Limits: a record is a JSON object of at most 128 KiB, a `send()` at most 1 MiB; a send of more
+than 100 records or 192 KiB is written in several queue batches (one failing leaves the earlier
+ones sent). Delivery is at least once: a failed write is retried up to 5 times (the same file
+again), then the batch is dropped (no dead-letter queue). Not on opngw yet: Parquet, Iceberg
+tables, SQL over them, schemas, transformations, the HTTP ingest endpoint and Cloudflare's
+Pipelines API (streams, sinks) — planned as ROADMAP M23 "Pipelines as tables". In `opngw.yaml`
+the same is the queue and bucket resources, the queue consumer and `OPNGW_PIPELINES`
+(`{"<binding>": {"queue", "resource", "pipeline", "bucket"}}`) in the component's `env`.
+
 ## Frameworks
 
 opngw runs the framework's own build, then Wrangler packs the output: vinext, Next.js (OpenNext:
@@ -261,7 +288,6 @@ planned for v0.2.0) and what to use until then:
 | `ai` | an `ai` binding with an AI gateway to your own provider keys (M30) |
 | `vpc_services` | tunnels and backbone (M29); until then a service binding to an opngw application |
 | `containers` | container instances behind Durable Objects (M23); until then a component in `opngw.yaml` |
-| `pipelines` | Pipelines into R2 as Iceberg tables (M23); until then a queue |
 | `unsafe` | — (Cloudflare internals) |
 
 <a id="service_worker_format"></a>
