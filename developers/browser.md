@@ -110,14 +110,53 @@ Every action takes `url` or `html`, `gotoOptions` (`waitUntil`, `timeout`), `wai
   [Limits](../reference/limits.md#browser-run). Over a limit, acquiring answers 429 `Rate limit
   exceeded`, as on Cloudflare.
 
+## Live View
+
+Watch a session while it runs, and take control of it when you need to click or type.
+
+- **In the console:** open the application, then the environment's **Browser sessions**. The
+  page lists the open sessions with their pages, the history and your limits. **Watch** shows the
+  page live; **Take control** forwards your mouse, touch and keyboard to it (needs the deploy
+  permission and is recorded in the audit log). **Close** ends a session.
+- **From code:** `getLiveView(sessionId, { targetId, mode })` on the binding in an isolate, or the
+  SDKs' `liveViewUrl` (Go `LiveViewURL`, Python and Rust `live_view_url`), answers
+  `{ liveViewUrl, devtoolsFrontendUrl, expiresAt }`. The URL opens the console's Live View page
+  without a sign-in, so treat it like a password: it may be used to connect for 5 minutes by
+  default (`liveViewUrlExpiresInMs`, at most an hour); a viewer connected by then stays until the
+  session ends. `mode: "interactive"` lets its holder drive the page.
+
+```ts
+const { liveViewUrl } = await env.BROWSER.getLiveView(sessionId, { mode: "view" })
+```
+
+At most four people watch a session at once. Watching does not keep a session alive; an
+interactive viewer counts as a connection for `keep_alive`.
+
+## Network access
+
+A browser reaches public internet addresses only. Requests to private networks (10.0.0.0/8,
+172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, fc00::/7), loopback, link-local addresses including
+the cloud metadata service at 169.254.169.254, and the addresses of the runner and the control
+plane are refused: the page shows a refusal, a TLS connection fails with
+`net::ERR_TUNNEL_CONNECTION_FAILED`, and a quick action answers 422 with code 2002.
+
+If an environment's browser must reach a private service (an intranet page to render, say), the
+installation's operators can open specific networks for it:
+
+```text
+PUT /api/v1/tenants/{tenant}/applications/{app}/environments/{env}/browser/egress
+{"allow_networks": ["10.0.5.0/24"]}
+```
+
+Loopback, the runner's own addresses and the control plane stay refused.
+
 ## Differences from Cloudflare
 
 - The `json` action needs Workers AI, which opngw does not run yet: it answers 501. `crawl` is a
   REST API of Cloudflare's account and does not exist here.
-- Live View, recordings, `script`, `devtools.*`, guardrails and `outboundByHost` throw
+- Recordings, `script`, `devtools.*`, guardrails and `outboundByHost` throw
   `unsupported_in_opngw`.
 - Limits hold per runner, not per installation.
-- Browsers reach the internet like containers of the runner, never your environments' private
-  networks.
+- Browsers reach public addresses only (see [Network access](#network-access)).
 - `opngw dev` answers browser calls with `unsupported_in_dev`; deploy an environment to use a
   browser.
