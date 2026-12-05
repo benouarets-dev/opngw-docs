@@ -195,6 +195,26 @@ unless it is on a loopback address.
 [external OpenID Connect sign-in](../administrators/user-directories.md#sign-in-with-an-external-openid-connect-provider).
 Host names match exactly.
 
+### Trusted domains
+
+Lab and private installations whose zones only the operator controls can skip the TXT record of
+domain verification ([ADR-0115 §5](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0115-dns-records-of-every-type.md)):
+
+```toml title="control.toml"
+[domains]
+trusted_suffixes = ["lab.example.com", "internal.example.com"]
+```
+
+User directory, organization and bucket custom domains equal to or below a listed suffix count as
+verified when they are created and on every **Verify**; domains that were pending before are
+verified within a minute of the restart. The audit log records *verified by installation trust
+(suffix …)*. `install.sh --trusted-domains lab.example.com,internal.example.com` writes the section and keeps it in
+`.env` (`TRUSTED_DOMAINS`) for later runs and updates.
+
+> [!WARNING]
+> Leave the list empty on public installations (the default). Never list a suffix under which
+> tenants can register names themselves: every tenant could then claim every name below it.
+
 ### Enterprise SSO
 
 [Enterprise SSO](../administrators/enterprise-sso.md) for organizations of user directories

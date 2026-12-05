@@ -112,6 +112,7 @@ Point these names at the server before you run the installer, so that certificat
 | `--internal-acme-domains <list>` | `--domain` | Domains the own directory issues for, comma separated |
 | `--internal-acme-resolver <ip:port>` | the container's resolver | DNS server for its HTTP-01 and DNS-01 validation |
 | `--internal-acme-bind <ip:port>` | `127.0.0.1:8446` | Host address of the own directory; a LAN address lets other clients use it |
+| `--trusted-domains <list>` | none | Domain suffixes verified without a TXT record, comma separated (lab and private installations; `[domains] trusted_suffixes`, see [Configuration](configuration.md#trusted-domains)) |
 | `--no-console-letsencrypt`, `--no-platform-letsencrypt` | off | Keep a console off the gateway, bound to a local address (for example behind a VPN) |
 | `--console-bind`, `--platform-bind` | `127.0.0.1:3000`, `127.0.0.1:3001` | Local addresses of the consoles |
 | `--sync-host <host>` | `control.<domain>` | Name or IP under which other nodes reach the sync API |
