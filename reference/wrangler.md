@@ -40,7 +40,7 @@ without Vite needs a `wrangler.jsonc` (diagnostic [`cloudflare_config_ts`](#clou
 | `kv_namespaces` | `kind: kv` resource |
 | `r2_buckets` | `kind: bucket` resource |
 | `queues.producers` / `queues.consumers` | `kind: queue` resource / `triggers.queues` |
-| `durable_objects.bindings`, `migrations` | `kind: durable_object` resource (SQLite-backed); a class renamed by `renamed_classes` (or `transferred_classes` from the Worker itself) keeps its objects (`storage_class`) |
+| `durable_objects.bindings`, `migrations` | `kind: durable_object` resource (SQLite-backed); a class renamed by `renamed_classes` (or `transferred_classes` from the Worker itself) keeps its objects (`storage_class`); `transferred_classes` from another Worker (`from_script`) takes over that application's objects (`application`, [moved classes](#durable-object-classes-moved-between-applications)) |
 | `workflows` | a `kind: workflow` component running the class, and a `kind: workflow` resource |
 | `services` | `kind: service` resource: the application named `service`, component `worker`; `entrypoint` names the `WorkerEntrypoint` class requests and RPC calls reach |
 | `version_metadata` | `{ id, tag, timestamp }`: the deployment's id and creation time, tag empty |
@@ -86,6 +86,27 @@ Workers); an RPC call through a service binding arrives as its request (`POST /.
 not as `{ rpcMethod }`; `cpuTime` and `wallTime` are 0, as in workerd; `streaming_tail_consumers` has no effect.
 In `opngw.yaml` the same is `OPNGW_TAIL_CONSUMERS` (service resources, comma-separated) and
 `OPNGW_SCRIPT_NAME` in the component's `env`.
+
+## Durable Object classes moved between applications
+
+`transferred_classes: [{ from, from_script, to }]` with another Worker's name becomes
+`application: <from_script>` and `storage_class: <from>` on the class `to`: the namespace keeps
+that application's unique key, so every object keeps its id. The first deployment that carries
+it, in each environment:
+
+1. refuses while the application `from_script` still defines the class in that environment's
+   live deployment: deploy it without the class (and its migration's `deleted_classes`, if you
+   like) first;
+2. takes that environment's newest Durable Object backup made after the class stopped running
+   there; without one it requests a backup and fails with `waiting for a backup …` — deploy again
+   a minute later;
+3. copies only the class's objects from that backup into this environment, on the runner, before
+   the object host starts; once.
+
+Limits: writes the source made after the backup are not moved; the source keeps its files until
+its backups' retention removes them from the bucket; both applications belong to one tenant. In
+`opngw.yaml`: `resources.<r>: { kind: durable_object, class_name, component, application,
+storage_class }`.
 
 ## Worker Loaders
 
@@ -229,14 +250,6 @@ Replace `node_compat = true` with `compatibility_flags = ["nodejs_compat"]`.
 
 A Durable Object or workflow class of another Worker (`script_name`). On opngw a class belongs to
 the application that exports it.
-
-<a id="durable_object_migration"></a>
-
-### durable_object_migration (error)
-
-`transferred_classes` from another Worker (`from_script`): its objects belong to that
-application's storage on opngw, and moving them between applications is planned (ROADMAP M23).
-Renames, and transfers from the Worker itself, keep the objects.
 
 <a id="named_entrypoint"></a>
 
