@@ -23,6 +23,8 @@ items:
         href: github-actions.md
       - name: Previews
         href: previews.md
+      - name: Run locally with opngw dev
+        href: opngw-dev.md
       - name: Local development
         href: local-development.md
   - name: Data
