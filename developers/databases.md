@@ -207,6 +207,52 @@ plus both). Instances created before an installation used that image run the off
 deployment that lists them is refused until the instance is
 [upgraded](#minor-upgrades-of-postgresql) to the configured image.
 
+### Row-level security with the caller's identity
+
+Every instance opngw runs has schema `auth` with helpers that row-level security policies call,
+named as on Supabase
+([ADR-0129](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0129-claims-for-row-level-security.md)):
+
+| Function | Returns |
+| --- | --- |
+| `auth.jwt()` | The claims of the current transaction (`jsonb`), `{}` without any |
+| `auth.uid()` | The claim `sub` (`text`); null without one |
+| `auth.role()` | The claim `role`; else `authenticated` with a `sub`, `anon` without |
+| `auth.has_scope(scope)` | Whether the claim `scopes` contains `scope` |
+
+```sql
+ALTER TABLE notes ENABLE ROW LEVEL SECURITY;
+CREATE POLICY own_notes ON notes USING (owner_id = (SELECT auth.uid()));
+```
+
+Write `(SELECT auth.uid())` so PostgreSQL evaluates it once per statement. `auth.uid()` is `text`
+(opngw's subjects are not always UUIDs, e.g. `key:<id>` for API keys): compare `owner_id::text`
+or cast `auth.uid()::uuid` when all callers come from a user directory with UUID subjects. The
+superuser owns the helpers, so the application's roles cannot replace them; an application that
+already has its own `auth.uid()` (for example migrated from Supabase) keeps it.
+
+The application sets the claims in each transaction, from the identity the gateway passed it
+([identity header](identity-header.md)), with `set_config('request.jwt.claims', <json>, true)`.
+The setting ends with the transaction, which is safe with the bindings' connection pool. The SDKs
+build both:
+
+```ts
+import { identityOf, identityClaims, claimsStatement } from "@opngw/sdk"
+
+const identity = await identityOf(request, { keys, audience })
+await client.query("BEGIN")
+const { sql, params } = claimsStatement(identityClaims(identity))
+await client.query(sql, params)
+const { rows } = await client.query("SELECT * FROM notes")   // only the caller's notes
+await client.query("COMMIT")
+```
+
+Go: `opngw.ClaimsStatement(opngw.IdentityClaims(identity))` with pgx in a transaction; Python:
+`claims_statement(identity_claims(identity), paramstyle="format")` for psycopg (`"numeric"` for
+asyncpg); Rust: `claims_statement(&identity_claims(&identity))` with sqlx. A transaction without
+claims sees `auth.uid()` null and `auth.role()` `anon`. The claims are as trustworthy as the code
+that sets them: build them only from a verified identity.
+
 ## Database editor
 
 Browse and query databases in the console or through the API. Every query is audited, and queries
