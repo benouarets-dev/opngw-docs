@@ -55,7 +55,7 @@ at your DNS provider:
     { "purpose": "dkim", "type": "TXT", "name": "opngw3f2a9c1b._domainkey.example.com",
       "value": "v=DKIM1; k=rsa; p=MIIBIjANBgkqh…", "required": true, "status": "unchecked" },
     { "purpose": "return_path_spf", "type": "TXT", "name": "opngw-bounce.example.com",
-      "value": "v=spf1 include:<relay-spf> -all", "required": true, "status": "unchecked" },
+      "value": "v=spf1 <sending-servers> -all", "required": true, "status": "unchecked" },
     { "purpose": "return_path_mx", "type": "MX", "name": "opngw-bounce.example.com",
       "value": "<bounce-host>", "priority": 10, "required": false, "status": "unchecked" },
     { "purpose": "dmarc", "type": "TXT", "name": "_dmarc.example.com",
@@ -112,7 +112,7 @@ Adding `{"zone": "contoso.example"}` proposes exactly two names, both opngw's ow
 | Type | Name | Value |
 | --- | --- | --- |
 | TXT | `opngw3f2a9c1b._domainkey.contoso.example` | `v=DKIM1; k=rsa; p=…` |
-| TXT | `opngw-bounce.contoso.example` | `v=spf1 include:<relay-spf> -all` |
+| TXT | `opngw-bounce.contoso.example` | `v=spf1 <sending-servers> -all` |
 | MX | `opngw-bounce.contoso.example` | `<bounce-host>` (optional, if your installation runs one) |
 
 No DMARC record is proposed, because the domain has one. Everything in the first table is listed
@@ -246,9 +246,12 @@ curl -H "authorization: Bearer $OPNGW_MAIL_KEY" \
 | Status | Meaning |
 | --- | --- |
 | `queued` | Waiting for its first attempt. |
-| `deferred` | A temporary failure (`last_error`); the next attempt is at `next_attempt_at`. Attempts follow after 1 and 5 minutes, then 15 minutes, 1, 3, 6 and 12 hours. |
-| `sent` | The relay accepted it for delivery; what happened next is in its [events](#delivery-events-metrics-and-webhooks). |
-| `failed` | Rejected for good, out of attempts, or its domain is no longer verified (`last_error`). |
+| `deferred` | A temporary failure (`last_error`, per recipient); the next attempt is at `next_attempt_at`. opngw delivers itself and tries again after 1, 2, 4, 8 … minutes (at most every 4 hours) for up to 5 days, only for the recipients still waiting. |
+| `sent` | Every recipient has an outcome and at least one recipient's mail server accepted it (`delivered` events per recipient); bounces of the others are `bounced` events. |
+| `failed` | Every recipient bounced, the message was still waiting after 5 days, or its domain is no longer verified (`last_error`). |
+
+Installations that deliver through an upstream relay instead (a self-hosting option) use `sent`
+for "the relay took it" and retry after 1 and 5 minutes, then 15 minutes, 1, 3, 6 and 12 hours.
 
 `GET …/email/messages` lists messages, newest first (`offset`, `limit`); a sending key sees only
 the messages it sent. Sent and failed messages stay in the list for 30 days. The content of a
@@ -430,9 +433,9 @@ use instead.
 
 ## Suppression list
 
-Hard bounces, complaints and one-click unsubscribes put an address on the tenant's suppression
-list automatically. A send to a suppressed address fails at once with `422 recipient_suppressed`
-instead of hurting the domain's reputation:
+Bounces, complaints and one-click unsubscribes put an address on the tenant's suppression list
+automatically, as Cloudflare's Email Service does. A send to a suppressed address fails at once
+with `422 recipient_suppressed` instead of hurting the domain's reputation:
 
 ```sh
 curl -H "authorization: Bearer $OPNGW_TOKEN" \
@@ -441,18 +444,30 @@ curl -X POST ".../email/suppressions" -d '{"address": "someone@example.org"}'   
 curl -X DELETE ".../email/suppressions/someone@example.org"                     # send again
 ```
 
-Reasons are `hard_bounce`, `complaint`, `unsubscribe` and `manual`, each with the message that
-caused it. Send `"unsubscribe": true` with a message to a single recipient and opngw adds a
+| Cause | Reason | Expires (`expires_at`) |
+| --- | --- | --- |
+| Mailbox or domain does not exist (`5.1.1`, `5.1.2`, `5.1.10` null MX …) | `hard_bounce` | never |
+| Recipient still unavailable after 5 days of retries | `hard_bounce` | never |
+| Another permanent failure about the address (`5.x.x`) | `hard_bounce` | after 7 days |
+| Mailbox full (`5.2.2`, `4.2.2`) | `soft_bounce` | after 24 hours |
+| Message too large (`5.3.4`), policy or content (`5.7.x`) | not suppressed: about the message | |
+| Spam complaint (feedback report) | `complaint` | never |
+| One-click unsubscribe, added by hand | `unsubscribe`, `manual` | never |
+
+Each entry names the message that caused it. An expired entry no longer suppresses and leaves
+the list; a new bounce only ever extends an entry. Remove an entry with `DELETE` once the
+recipient opts in again. Send `"unsubscribe": true` with a message to a single recipient and opngw adds a
 one-click unsubscribe link (RFC 8058, `List-Unsubscribe` and `List-Unsubscribe-Post`); a click in
 the mail client suppresses the address.
 
 ## Delivery events, metrics and webhooks
 
-Every message has events: `queued`, `sent` (the relay took it), `deferred`, `failed`,
-`delivered`, `bounced`, `complained`, `suppressed` and `unsubscribed`, with the recipient and a
-status detail, never content. Bounces and complaints come back to the message's return path
-(`bounce-<id>@opngw-bounce.<domain>`) and are read as delivery status notifications and feedback
-reports.
+Every message has events: `queued`, `sent`, `deferred`, `failed`, `delivered`, `bounced`,
+`complained`, `suppressed` and `unsubscribed`, with the recipient and a status detail, never
+content. `delivered` means the recipient's mail server accepted the message (its reply is the
+detail); `bounced` comes from a rejection during delivery or from a delivery status notification
+that arrives later at the message's return path (`bounce-<id>@opngw-bounce.<domain>`), where
+feedback reports (`complained`) arrive too.
 
 ```sh
 curl ".../email/messages/$MESSAGE/events"
@@ -489,7 +504,7 @@ curl -X POST ".../email/domains/example.com/dns/rollback"
 | `create` | Nothing of this type at the name: opngw creates the record. |
 | `exists` | The same record is already there. |
 | `managed` | opngw created it and tracks its id. |
-| `update` | opngw created it and the plan changed (for example the relay's SPF): updated by its id. |
+| `update` | opngw created it and the plan changed (for example the SPF mechanisms of the sending servers): updated by its id. |
 | `conflict` | Another record of this type, a CNAME or NS at the name (for example a foreign SPF record): left alone; decide by hand. |
 
 opngw never edits or deletes a record it did not create: rollback deletes only the record ids it
@@ -754,7 +769,9 @@ DMARC, TLS and the size. Subjects, headers and contents are never stored.
 ## Self-hosted installations
 
 > [!NOTE]
-> **Self-hosting:** email sending needs an upstream SMTP relay in `control.toml`; without it the
-> email endpoints answer `503`. See [Configuration](../self-hosting/configuration.md#email-sending).
+> **Self-hosting:** email sending needs `[email]` in `control.toml`; opngw delivers itself (its own
+> MTA, which needs open outbound port 25 and reverse DNS for its addresses) or through an upstream
+> relay; without `[email]` the email endpoints answer `503`. See
+> [Configuration](../self-hosting/configuration.md#email-sending).
 > Receiving needs `[email.routing]` and edges that listen on port 25; see
 > [Configuration](../self-hosting/configuration.md#email-routing).

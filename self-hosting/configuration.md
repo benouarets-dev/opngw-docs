@@ -244,19 +244,81 @@ and are set in the platform console.
 
 [Email sending](../developers/email.md) for applications
 ([ADR-0108](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0108-email-sending.md))
-needs `[pki]` (DKIM keys are sealed with its vault) and an upstream SMTP relay that delivers the
-messages. Without `[email]` the email endpoints answer `503`.
+needs `[pki]` (DKIM keys are sealed with its vault). The control plane delivers the messages
+itself through its own MTA (direct delivery,
+[ADR-0123](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0123-direct-email-delivery.md)),
+like Cloudflare's Email Service: developers only add a sending domain, nobody configures SMTP.
+Where outbound port 25 is blocked, an upstream SMTP relay delivers instead. Without `[email]` the
+email endpoints answer `503`.
+
+### Direct delivery (default)
 
 ```toml title="control.toml"
 [email]
-spf = "include:spf.relay.example"   # the relay's SPF mechanisms, without v=spf1 and all
+helo = "mta.example.com"            # EHLO name: the PTR name of every source address
+# spf = "ip4:198.51.100.7"          # default: ip4:/ip6: of source_addresses
 # return_path = "opngw-bounce"      # label of each domain's envelope-sender subdomain
-# bounce_mx = "bounce.relay.example"  # optional MX for the return paths
-# helo = "control.example.com"      # EHLO name; default: the host of public_origin
 # rate_per_minute = 60              # messages per tenant and minute
 # queue_limit = 1000                # messages per tenant waiting
 # max_message_bytes = 1048576       # at most 5 MiB
 # max_recipients = 50               # to, cc and bcc together, at most 100
+
+[email.delivery]
+mode = "direct"
+source_addresses = ["198.51.100.7", "2001:db8::7"]   # egress IPs; a tenant keeps one per family
+# tls = "opportunistic"             # or "required"; MTA-STS "enforce" policies always apply
+# mta_sts = true                    # RFC 8461 policies, cached per domain
+# nameservers = ["10.0.0.53"]       # instead of the system's resolver (ip or ip:port)
+# connections_per_domain = 4        # per recipient domain at once
+# messages_per_minute_per_domain = 120
+# messages_per_connection = 100     # idle connections are reused for 30 s
+# tenant_parallel = 4               # messages of one tenant delivered at once
+# max_age_hours = 120               # retried (1, 2, 4 … min, at most every 4 h), then bounced
+```
+
+What the MTA does:
+
+- **Routing:** the recipient domain's MX records by preference; a domain without MX records is
+  its own MX (A/AAAA); a null MX (`MX 0 .`, RFC 7505) and a domain that does not exist bounce at
+  once.
+- **TLS:** STARTTLS whenever the server offers it (TLS 1.2 or newer, any certificate; a failed
+  handshake is retried once in plain text). A domain with an MTA-STS policy in `enforce` mode
+  gets mail only on the MX hosts its policy lists, over TLS with a certificate valid for the host
+  name; otherwise the message waits. DANE is not used yet: it needs a DNSSEC-validating resolver
+  on the same host. TLS reports (TLS-RPT) are not sent.
+- **Answers per recipient:** `4xx` is temporary (the recipient is tried again), `5xx` permanent:
+  a `bounced` event and, depending on the status, a suppression (see
+  [Suppression list](../developers/email.md#suppression-list)). Accepted recipients get a
+  `delivered` event with the server's reply.
+- **Limits:** connections and messages per recipient domain, messages per connection, parallel
+  deliveries per tenant, on top of each tenant's send rate and queue limit.
+- **Monitoring:** `GET /api/v1/platform/email/delivery` (platform admins) shows the mode, the
+  counters since the start (delivered, deferred, bounced, TLS and plain-text sessions, MTA-STS)
+  and per recipient domain the open connections and the last error.
+
+**Before you deliver to the Internet:**
+
+- Outbound port 25 must be open (many hosting providers and ISPs block it; ask them, or use a
+  relay).
+- Each source address needs a **reverse DNS (PTR) record whose name is `helo`, and that name must
+  resolve back to the address** (forward-confirmed reverse DNS). Large mailbox providers reject
+  or junk mail otherwise. opngw cannot check PTR records of addresses behind NAT; set them at
+  your hosting provider.
+- `spf` (by default the source addresses) ends up in every sending domain's return-path record
+  as `v=spf1 <spf> -all`. When the public address differs from the source address (NAT), set
+  `spf = "ip4:<public address>"`.
+- New addresses have no reputation yet: start with low volumes.
+
+### Relay
+
+```toml title="control.toml"
+[email]
+spf = "include:spf.relay.example"   # the relay's SPF mechanisms, without v=spf1 and all
+# bounce_mx = "bounce.relay.example"  # optional MX for the return paths
+# helo = "control.example.com"      # EHLO name; default: the host of public_origin
+
+[email.delivery]
+mode = "relay"
 
 [email.relay]
 host = "smtp.relay.example"
@@ -267,12 +329,19 @@ password_file = "/run/secrets/relay-password"
 # ca = "certs/relay-ca.pem"         # additional certificate authority
 ```
 
+An `[email]` section with `[email.relay]` and without `[email.delivery]` keeps using the relay
+(installations from before direct delivery do not change on update).
+
 - **`spf`** ends up in every sending domain's return-path record as `v=spf1 <spf> -all`. Use
   what your relay documents (`include:…`, or `ip4:`/`ip6:` ranges). Changing relays later means
   every tenant updates that one record and verifies again.
 - **The relay** must accept mail for any sender domain from the control plane (an authenticated
   account at a transactional mail provider, or your own MTA). opngw signs every message with the
   domain's DKIM key before it hands it over; the relay must not rewrite headers or the body.
+  With a relay, `sent` means the relay took the message; `delivered` needs a delivery report.
+
+Both modes share:
+
 - **The queue** is in the control plane's database: waiting messages survive a restart. Their
   content is sealed and deleted once sent or failed; the delivery log keeps metadata for 30 days.
 - **Rate limits** are counted per control plane; with several control planes each allows
@@ -353,7 +422,7 @@ hostname = "mx1.example.com"        # banner, EHLO and Received; an A/AAAA recor
   `opngw.mail.v1.Mail` service next to `Sync`); while it cannot be reached, senders get `451` and
   retry. Nothing is stored on the edge or the control plane except the activity log (30 days,
   without contents).
-- **Forwarded mail** goes out through `[email.relay]` with an SRS envelope sender on each domain's
+- **Forwarded mail** goes out like sent mail (the own MTA or `[email.relay]`) with an SRS envelope sender on each domain's
   return-path subdomain, whose SPF record already authorizes the relay. The relay must accept
   messages it did not sign and must not rewrite them. The SRS key is created on first use and
   sealed in the database; every control plane uses the same one.
