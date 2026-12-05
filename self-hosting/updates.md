@@ -11,7 +11,9 @@ Back up the control plane before every update (see [Backups](backups.md)).
 ## Installations made with `install.sh`
 
 An installation made with `install.sh` updates with the same script. It fetches the release, keeps
-every setting, key and certificate of the last run and the pinned PostgreSQL images, pulls the
+every setting, key and certificate of the last run and the pinned PostgreSQL images (entries of
+the official image move to opngw's image of the release; running instances reach it through a
+[minor upgrade](../developers/databases.md#minor-upgrades-of-postgresql)), pulls the
 release's images (or builds them, if the installation was made with `--build`) and restarts the
 changed containers. Background:
 [ADR-0075](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0075-prebuilt-releases.md).

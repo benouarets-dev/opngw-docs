@@ -114,6 +114,43 @@ database is created in the console under **Databases** and bound by name
 (`database: <name>`). Both are described in [Bindings](bindings.md#postgresql). Standalone
 databases are reached only through bindings and the database editor; nothing listens publicly.
 
+### Extensions
+
+An instance opngw runs lists the extensions it needs:
+
+```yaml
+resources:
+  db:
+    kind: postgres
+    extensions: [vector, postgis, pg_trgm]
+```
+
+The superuser creates them in the database at every start (`CREATE EXTENSION IF NOT EXISTS …
+CASCADE`, then `ALTER EXTENSION … UPDATE`), so adding one takes a redeploy and a newer version
+arrives with an [upgrade](#minor-upgrades-of-postgresql). They are created in `public`, which the
+owner role owns. Allowed
+([ADR-0126](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0126-pgvector-extensions-and-vectorize.md)):
+
+| Extension | What for |
+| --- | --- |
+| `vector` | pgvector 0.8.7: vector columns, HNSW and IVFFlat indexes ([Strata](sdk.md), [vector search](vectorize.md)) |
+| `postgis` | PostGIS 3.6.4 (no raster, no topology) |
+| `pg_trgm`, `fuzzystrmatch`, `unaccent`, `dict_int` | Similarity and text search |
+| `btree_gin`, `btree_gist`, `bloom` | More index types |
+| `citext`, `hstore`, `ltree`, `isn`, `seg`, `cube`, `earthdistance`, `intarray`, `lo` | Data types |
+| `pgcrypto`, `uuid-ossp` | Hashes, encryption, UUIDs |
+| `tablefunc`, `tcn`, `tsm_system_rows`, `tsm_system_time` | Crosstabs, change notifications, sampling |
+
+Not allowed: untrusted languages, extensions that read files (`file_fdw`, rasters) or open
+connections (`dblink`, `postgres_fdw`), superuser tools (`pageinspect`, `pg_buffercache`, …) and
+modules that need `shared_preload_libraries` (`pg_stat_statements`). Removing an extension from
+the list does not drop it, since its objects may hold data; drop it in the database editor.
+
+`vector` and `postgis` come with opngw's PostgreSQL image (the official `postgres:<major>-alpine`
+plus both). Instances created before an installation used that image run the official one: a
+deployment that lists them is refused until the instance is
+[upgraded](#minor-upgrades-of-postgresql) to the configured image.
+
 ## Database editor
 
 Browse and query databases in the console or through the API. Every query is audited, and queries

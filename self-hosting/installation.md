@@ -126,8 +126,12 @@ Point these names at the server before you run the installer, so that certificat
 | `--update`, `--version`, `--channel` | – | Update an installation (see [Updates](updates.md)) |
 | `--auto-updates <on\|off>`, `--auto-update-interval <secs>` | `off`, `900` | Install new releases of the channel automatically, with health gate and rollback (see [Automatic updates](updates.md#automatic-updates)); kept |
 
-The runner pins PostgreSQL 16, 17 and 18 images by digest (`[hosting] postgres_images`); a version it
-cannot pull is not offered. `install.sh` also pins the release's `workerd` image for the runner's
+The runner pins PostgreSQL 16, 17 and 18 images by digest (`[hosting] postgres_images`): opngw's
+image of the release (`<registry>/postgres:<major>-<version>`, the official `postgres:<major>-alpine`
+plus pgvector and PostGIS, [ADR-0126](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0126-pgvector-extensions-and-vectorize.md)),
+or the official image when that cannot be pulled (then the `vector` and `postgis`
+[extensions](../developers/databases.md#extensions) are refused); a version it cannot pull at all
+is not offered. `install.sh` also pins the release's `workerd` image for the runner's
 isolate hosts (`OPNGW_WORKERD_IMAGE` in `.env`; with `--build` it is built from the agent's
 repository); without it, isolate components do not run.
 

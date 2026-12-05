@@ -133,12 +133,17 @@ Provided in component values: `${OPNGW_IDENTITY_AUDIENCE}`, `${OPNGW_APPLICATION
 
 | Field | Applies to | Description |
 | --- | --- | --- |
-| `kind` | all | `bucket`, `sqlite`, `postgres`, `mysql` (external only) or `oidc` |
+| `kind` | all | `bucket`, `sqlite`, `postgres`, `mysql` (external only), `oidc` or `vectorize` |
 | `provider` | `bucket`, `postgres`, `mysql` | `opngw` (default) or `external` |
 | `version` | `postgres` run by opngw | `"16"`, `"17"` or `"18"` (default) |
 | `database` | `postgres` | Binds the tenant's standalone database of that name |
 | `grants` | `postgres` run by opngw | `explicit`: the application role gets no rights on the owner's objects |
 | `owner` | `postgres` run by opngw | `bypass-rls`: the owner role bypasses row-level security |
+| `extensions` | `postgres` run by opngw | Extensions from the [allow-list](../developers/databases.md#extensions), e.g. `[vector, postgis, pg_trgm]` |
+| `dimensions` | `vectorize` | 1–1536; without it the first write fixes them ([vector search](../developers/vectorize.md)) |
+| `metric` | `vectorize` | `cosine` (default), `euclidean` or `dot-product` |
+| `store` | `vectorize` | The `kind: postgres` resource (run by opngw) that stores the index; default the only one |
+| `metadata_indexes` | `vectorize` | At most 10 properties (`a.b` for nested ones) with their type: `string`, `number` or `boolean` |
 | `branch` | `sqlite`, `postgres` run by opngw, `bucket`, `oidc` | What a preview gets: databases `schema` (default), `copy` or `empty` ([branches](../developers/previews.md#database-branches)); buckets `empty` (default) or `copy` ([buckets](../developers/previews.md#buckets)); sign-in `empty` (default, an own user directory) or `shared` ([sign-in](../developers/previews.md#sign-in)) |
 | `directory` | `oidc` | User directory by name; default: the application's name |
 | `domain` | `oidc` | Domain of a directory opngw creates |

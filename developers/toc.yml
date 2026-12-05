@@ -41,6 +41,8 @@ items:
         href: queues.md
       - name: Durable Objects
         href: durable-objects.md
+      - name: Vector search
+        href: vectorize.md
       - name: SDK and Strata
         href: sdk.md
   - name: Messaging

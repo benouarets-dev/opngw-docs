@@ -33,6 +33,23 @@ These limits are built into opngw. Some can be changed by the operator; the page
 | Resource name | 32 characters |
 | Scale to zero `idle` | 1 minute – 24 hours, default 15 minutes |
 
+## Vector indexes
+
+As Cloudflare Vectorize's ([vector search](../developers/vectorize.md)):
+
+| What | Limit |
+| --- | --- |
+| Dimensions | 1–1536 (32-bit floats) |
+| Vector id | 1–64 bytes |
+| Namespace | 64 bytes |
+| Metadata per vector | 10 KiB |
+| Vectors per insert or upsert | 1000 |
+| Ids per getByIds or deleteByIds | 1000 |
+| `topK` | 1–100, at most 50 with values or all metadata |
+| Metadata indexes per index | 10 |
+| Filter | under 2048 bytes |
+| Statement time in the store | 30 seconds |
+
 ## Deployments
 
 | What | Limit |
