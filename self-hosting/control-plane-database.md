@@ -6,7 +6,7 @@ certificates, the audit log) in one database. It supports two engines:
 | Engine | Use it for | Instances |
 |---|---|---|
 | **SQLite** (default) | single-host installations | exactly one `opngw-control` |
-| **PostgreSQL** 14 or newer | a database on its own server, managed or replicated | one `opngw-control` |
+| **PostgreSQL** 14 or newer | highly available installations | one or more `opngw-control` |
 
 Both engines run the same code and the same schema (ADR-0150). Nothing else changes: gateways keep
 their last signed configuration while the control plane is unavailable, whichever engine it uses.
@@ -59,6 +59,25 @@ key, which stays where it is. The audit log's hash chain is preserved for the sa
 
 To go back, set the URL to the SQLite file again, as long as nothing was written to PostgreSQL
 since.
+
+## Several control plane instances
+
+With PostgreSQL you can run two or more `opngw-control` instances with the same configuration
+file, the same signing key, vault key and sync CA files (ADR-0151):
+
+- Every instance serves the console, the management API and the sync API.
+- Exactly one instance runs the background jobs (rollouts, audit checkpoints, retention, log
+  export, ACME, e-mail delivery, reconcilers). It holds the `jobs` lease in the database and renews
+  it every 5 seconds; when it stops or loses the database, another instance takes over within
+  about 20 seconds. The logs say `jobs lease taken` on the instance that runs them.
+- Put the instances behind one name: a load balancer for the console and API ports, and a DNS
+  name with all instances (or a TCP load balancer) as the gateways' `[sync] endpoint`. Gateways
+  reconnect to another instance when theirs goes away.
+- PostgreSQL itself must be highly available for the control plane to be; use your provider's
+  managed PostgreSQL or your own replication.
+
+SQLite installations run exactly one instance; a second instance on the same file never gets the
+lease and runs no jobs.
 
 ## Backups
 
