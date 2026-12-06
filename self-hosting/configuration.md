@@ -536,12 +536,21 @@ Encrypt's limit of 50 new certificates per registered domain and week.
 ```toml title="control.toml"
 [hosting.stream]                           # Stream (ADR-0131); optional, these are examples
 host = "stream.example.com"                # playback, upload URLs and the transcoders' job API
-upstream = ["control:3000"]                # the management API as the gateways reach it
-transcoder_image = "ghcr.io/benouarets-dev/opngw-transcoder:<version>"
+listen = "0.0.0.0:8448"                    # the Stream host for the gateways (plain HTTP, inside)
+upstream = ["control:8448"]                # that listener as the gateways reach it
+transcoder_image = "ghcr.io/benouarets-dev/opngw/opngw-transcoder:<version>"
 concurrent_jobs = 2                        # transcoder containers at once in the installation
 # job_url = "https://stream.example.com"   # where containers reach the job API (default: host)
+# job_ca = "/shared/sync-ca.pem"           # private CA of the job API's certificate (own ACME)
 # allow_private_addresses = false          # uploads by URL and webhooks to private addresses (labs)
 ```
+
+`install.sh --stream-host <fqdn>` writes this section (kept across updates): the listener, the
+release's transcoder image and, with a private ACME directory, `job_ca`. The management API
+listens on loopback only, so the gateways reach the Stream host on `listen` (it serves the Stream
+host's paths and nothing else). Transcoders reach the job API through the gateways over HTTPS; with
+certificates from a private CA (the installation's own ACME directory), `job_ca` names its root,
+which the control plane passes to each transcoder.
 
 Stream needs `[hosting] backup_endpoint` (the object storage as the control plane reaches it).
 With `host`, the control plane adds a platform route with caching for it (point its DNS record

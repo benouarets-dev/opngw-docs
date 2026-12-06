@@ -101,6 +101,7 @@ Point these names at the server before you run the installer, so that certificat
 | `registry.<domain>` | Image registry |
 | `s3.<domain>`, `db.<domain>` | Only with `--public-storage` or `--public-database` |
 | `*.<public bucket domain>` | Managed URLs of public buckets, only with `--public-bucket-domain` |
+| `<stream host>` | Stream playback, upload URLs and the transcoders' job API, only with `--stream-host` |
 | `control.<domain>` | Sync API for nodes on other hosts (`--sync-host`) |
 
 ### Options
@@ -113,6 +114,7 @@ Point these names at the server before you run the installer, so that certificat
 | `--storage-domain`, `--database-domain` | `s3.<domain>`, `db.<domain>` | Public endpoints of object storage and SQLite |
 | `--public-storage`, `--public-database` | off | Also publish them for tools outside the installation; give them again with `--update` to keep them |
 | `--public-bucket-domain <fqdn>` | – | Managed public URLs of buckets, `https://<bucket id>.<fqdn>` ([Object storage](../developers/storage.md#public-buckets-and-custom-domains)); custom domains of buckets work without it |
+| `--stream-host <fqdn>` | – | [Stream](../developers/stream.md): playback, upload URLs and the transcoders' job API on this host, transcoding with the release's `opngw-transcoder` image; writes `[hosting.stream]` and is kept for updates |
 | `--acme-email <email>` | – | Contact for Let's Encrypt |
 | `--acme-staging` | off | Use the Let's Encrypt staging directory (testing) |
 | `--acme-directory <url>` | Let's Encrypt | ACME directory of another CA, such as a private one (https); no contact email needed |
