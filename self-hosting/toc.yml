@@ -9,6 +9,8 @@ items:
         href: installation.md
       - name: Configuration
         href: configuration.md
+      - name: Control plane database
+        href: control-plane-database.md
       - name: Updates
         href: updates.md
       - name: Releases
