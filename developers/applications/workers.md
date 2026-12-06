@@ -1,7 +1,7 @@
 ---
 title: Deploy a Workers project
 description: Deploy a Cloudflare Workers project with its wrangler.jsonc, wrangler.json or wrangler.toml as it is, what opngw translates on every deployment, and what it refuses.
-updated: 2026-12-05
+updated: 2026-12-06
 audience: developers
 tags: [applications, workers, wrangler, frameworks, isolates, deployments]
 ---
@@ -251,7 +251,7 @@ file, so edit it like any [manifest](manifest.md). Delete it to go back to the t
 | `queues.producers`, `queues.consumers` | [Queue](../queues.md) with `send` and `sendBatch`; consumers become queue triggers | Batch size, wait, retries, dead letter queue, retry delay and concurrency carry over; `type: http_pull` is a pull consumer |
 | `durable_objects` + `migrations` | [Durable Objects](../durable-objects.md) hosted by the worker: SQLite storage, alarms, WebSocket hibernation | `renamed_classes` keep a class's objects; `transferred_classes` from another Worker take over its objects ([moved classes](../../reference/wrangler.md#durable-object-classes-moved-between-applications)); `script_name` of another Worker is refused ([`cross_script_object`](../../reference/wrangler.md#cross_script_object)) |
 | `workflows` | [Workflow](workflows.md) component running the exported `WorkflowEntrypoint` class: `step.do`, `step.sleep`, `step.sleepUntil`, `step.waitForEvent`, `NonRetryableError` | Same bundle as the worker |
-| `services` | Service binding to the application of that name (`fetch`) | `entrypoint` is refused ([`named_entrypoint`](../../reference/wrangler.md#named_entrypoint)); RPC to a `WorkerEntrypoint` throws `unsupported_in_opngw` |
+| `services` | Service binding to the application of that name: `fetch` and RPC methods of its `WorkerEntrypoint` | `entrypoint` names a `WorkerEntrypoint` class the target exports (requests and RPC reach it); `environment` picks the target's environment |
 | `hyperdrive` | A PostgreSQL instance of the environment through workerd's `hyperdrive` binding | |
 | `triggers.crons` | [Cron triggers](workflows.md#cron-triggers), `scheduled()` as on Workers | At most 8 ([`too_many`](../../reference/wrangler.md#too_many)) |
 | `assets` | Served by the runner before the Worker: `html_handling`, `not_found_handling` (`404-page`, `single-page-application`), `run_worker_first`, `_headers`, `_redirects`, ETags | At most 20 000 files and 25 MiB per file; Workers Sites (`site`) are refused ([`workers_sites`](../../reference/wrangler.md#workers_sites)) |

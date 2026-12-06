@@ -362,7 +362,7 @@ the application that exports it.
 ### named_entrypoint (error)
 
 A Durable Object binding with `environment` (another environment's namespace) is not supported.
-Service bindings with `entrypoint` are.
+Service bindings with `entrypoint` are supported (a `WorkerEntrypoint` class of the target).
 
 <a id="route_pattern"></a>
 

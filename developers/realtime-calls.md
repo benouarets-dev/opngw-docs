@@ -101,7 +101,25 @@ curl -X POST https://<api host>/realtime/v1/apps/$APP_ID/sessions/new \
 
 `sessions/{id}/tracks/new` (local tracks with an offer, remote tracks by `sessionId` and
 `trackName`, `simulcast.preferredRid`), `renegotiate`, `tracks/close`, `tracks/update` and
-`GET sessions/{id}` work as at Cloudflare. Data channels and recording are not available yet.
+`GET sessions/{id}` work as at Cloudflare.
+
+Recording writes a session's pushed tracks into one of your buckets, one object per track
+(`<prefix><session>/<trackName>-<start>.<ext>`: Ogg/Opus for audio, IVF for VP8/VP9/AV1, an
+Annex B stream for H.264):
+
+```sh
+curl -X POST https://<api host>/realtime/v1/apps/$APP_ID/sessions/$SESSION_ID/recordings \
+  -H "Authorization: Bearer $APP_SECRET" \
+  -d '{"bucket": "media", "prefix": "recordings/"}'
+# stop it: DELETE …/sessions/$SESSION_ID/recordings/<recording id>
+```
+
+`tracks` limits it to some track names; `prefix` defaults to `recordings/`. In a meeting, a
+participant whose preset allows recording sends `{"type": "record", "bucket": "…"}` on the join
+WebSocket to record every session of the meeting.
+
+Data channels through the SFU are not available yet: `datachannels/new` answers `501
+not_implemented`. Use a data channel on your own peer connection, or the meeting WebSocket's chat.
 
 ## Usage and sessions
 
