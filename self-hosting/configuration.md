@@ -589,7 +589,8 @@ plane is away:
 
 The shared view answers `smtp.opngw` and forwards public names; `.internal` and node names do not
 exist there. Workloads created before the resolver serves, or before an update, keep Docker's
-resolver until they are recreated.
+resolver until they are recreated. BuildKit reads its configuration only when it starts: after
+install.sh or an update changed it, BuildKit is restarted as soon as no build is running.
 
 | Name | Answer | Who |
 | --- | --- | --- |
