@@ -143,9 +143,11 @@ The token belongs to the application's environment, not to a person: it keeps wo
 approver leaves. opngw rotates it every 90 days at a deployment, or on request
 (`opngw grants rotate <id>`, which redeploys the environment; the previous token works for ten
 more minutes), and revokes it when the resource, the environment or the application goes, or
-with `opngw grants revoke <id>`. It reaches only `users`, `invitations`, `organizations`
-(with `members`), `groups` and `roles` under `/api/v1/tenants/{tenant}/realms/{realm}` of its
-directory, never tokens, grants or configuration; every change it makes is audited under the
+with `opngw grants revoke <id>`. It reaches only `users` (with their attribute values),
+`invitations`, `organizations` (with `members`), `groups` and `roles` under
+`/api/v1/tenants/{tenant}/realms/{realm}` of its directory, plus `GET …/attributes` to list the
+directory's profile fields (defining one stays with a person), never tokens, grants or
+configuration; every change it makes is audited under the
 application (`application.management_access.use`).
 
 Outside an application (scripts, local development) a personal management token (console →

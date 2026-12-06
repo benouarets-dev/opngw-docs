@@ -85,7 +85,7 @@ Errors of the management API are JSON with a stable code and a human-readable me
 | 422 | `invalid_deployment` | Unpinned or missing images, unknown environment, workflows |
 | 422 | `missing_inputs` | Secrets or variables the manifest asks for are not set |
 | 422 | `approval_required` | A `kind: management_access` resource waits for a person's approval; `diagnostics.approvals` lists `grant`, `code`, `url`; the deployment starts once approved |
-| 403 | `management_access_scope` | An application's management token was used outside the people endpoints of its user directory |
+| 403 | `management_access_scope` | An application's management token was used outside the people endpoints and the profile field list of its user directory |
 | 403 | `person_required` | Management access is approved by a person, not with a token |
 | 422 | `no_manifest` | The repository has no `opngw.yaml` at the given path |
 | 422 | `rule_conflict` | A firewall rule conflicts with another |
