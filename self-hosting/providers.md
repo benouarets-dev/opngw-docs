@@ -168,7 +168,8 @@ never disabled.
 
 A [Technitium DNS Server](https://technitium.com/dns/) can be a tenant's DNS provider, like
 Cloudflare: for DNS-01 certificates (also wildcards from [your own ACME directory](pki.md#platform-acme-directory)), the
-route records of deployments and [automatic email DNS](../developers/email.md). opngw writes
+route records of deployments, [records of every usual type and automatic domain
+verification](../developers/dns.md) and [automatic email DNS](../developers/email.md). opngw writes
 `opngw-managed:<operation id>` into each record's **Comments** and only changes or deletes records
 with its own marker and the value it wrote; Technitium has no record IDs, so opngw derives one
 from that marker.

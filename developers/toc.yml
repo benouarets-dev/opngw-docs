@@ -57,6 +57,10 @@ items:
     items:
       - name: Send email
         href: email.md
+  - name: Domains
+    items:
+      - name: DNS records
+        href: dns.md
   - name: APIs and identity
     items:
       - name: Publish an API

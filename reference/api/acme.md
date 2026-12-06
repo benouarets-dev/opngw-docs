@@ -1,7 +1,7 @@
 ---
 title: "API: ACME"
 description: "ACME accounts, orders and the internal ACME server."
-updated: 2026-12-05
+updated: 2026-12-06
 audience: [developers, administrators, operators]
 tags: [reference, api, acme]
 ---
@@ -42,7 +42,7 @@ management API; see the [API overview](index.md) for authentication and versions
 | `GET` | `/api/v1/tenants/{tenant}/dns-providers` | DNS providers of a tenant (DNS-01). |
 | `POST` | `/api/v1/tenants/{tenant}/dns-providers` | Adds a DNS provider; its credentials are sealed and never returned. |
 | `DELETE` | `/api/v1/tenants/{tenant}/dns-providers/{id}` | Deletes a DNS provider; rejected while a certificate uses it. |
-| `POST` | `/api/v1/tenants/{tenant}/dns-providers/{id}/records` | Creates only a new A/AAAA/CNAME at the exact host of a tenant route. A pending intent is persisted before the provider call, and a marker in the provider record makes retries safe. |
+| `POST` | `/api/v1/tenants/{tenant}/dns-providers/{id}/records` | Creates a record of any managed type (ADR-0115) at a name the tenant owns. A pending intent is persisted before the provider call, and a marker in the provider record makes retries safe. Record-set types (TXT, MX, SRV, CAA, NS) may join other values at the name; a value that exists unowned, a CNAME at the name or a second TXT policy record (`v=spf1`, …) is `409`. |
 | `POST` | `/api/v1/tenants/{tenant}/dns-providers/{id}/records/preview` | preview_dns_record |
 
 ## /tenants/{tenant}/managed-dns-records
