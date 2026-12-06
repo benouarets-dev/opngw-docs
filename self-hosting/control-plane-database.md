@@ -1,4 +1,10 @@
-# Control plane database: SQLite or PostgreSQL
+---
+title: "Control plane database: SQLite or PostgreSQL"
+description: Run the control plane on SQLite or PostgreSQL, migrate between them, and run several control plane instances.
+updated: 2026-12-06
+audience: operators
+tags: [control-plane, database, sqlite, postgresql, high-availability]
+---
 
 The control plane keeps everything it knows (accounts, tenants, configuration, deployments,
 certificates, the audit log) in one database. It supports two engines:

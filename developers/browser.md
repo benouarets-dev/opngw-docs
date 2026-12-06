@@ -1,6 +1,6 @@
 ---
 title: Browser Run
-description: Headless Chromium for your applications, compatible with Cloudflare Browser Run (Browser Rendering): Puppeteer, Playwright and quick actions through a browser binding.
+description: "Headless Chromium for your applications, compatible with Cloudflare Browser Run (Browser Rendering): Puppeteer, Playwright and quick actions through a browser binding."
 updated: 2026-12-06
 audience: developers
 tags: [browser, puppeteer, playwright, pdf, screenshot, bindings, sdk]
