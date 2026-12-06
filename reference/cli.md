@@ -566,6 +566,9 @@ opngw storage [OPTIONS] <COMMAND>
 | `opngw storage ls` | List the buckets, or the objects and folders below `<bucket>[/<prefix>]` [alias: list] |
 | `opngw storage cp` | Copy a local file (`-`: standard input) to `s3://<bucket>/<key>`, or an object to a file (`-`: standard output). Files larger than 8 MiB go up in parts |
 | `opngw storage rm` | Remove an object [alias: remove] |
+| `opngw storage policy` | Show a bucket's policy (public prefixes, signed URLs, CORS; opngw ADR-0127 addendum), or replace it with `--set <file>` (`-`: standard input) |
+| `opngw storage sign` | Print a signed URL for an object: anyone holding it may use it until it expires [alias: presign] |
+| `opngw storage revoke-signed` | Revoke every signed URL of a bucket by replacing its signing key |
 
 ### opngw storage ls
 
@@ -607,6 +610,171 @@ opngw storage rm [OPTIONS] <PATH>
 | Argument | Description |
 | --- | --- |
 | `<PATH>` | `<bucket>/<key>` or `s3://<bucket>/<key>` |
+
+### opngw storage policy
+
+Show a bucket's policy (public prefixes, signed URLs, CORS; opngw ADR-0127 addendum), or replace it with `--set <file>` (`-`: standard input)
+
+```text
+opngw storage policy [OPTIONS] <BUCKET>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<BUCKET>` |  |
+
+| Option | Description |
+| --- | --- |
+| `--set <FILE>` | A JSON policy document to store instead of showing the current one |
+
+### opngw storage sign
+
+Print a signed URL for an object: anyone holding it may use it until it expires
+
+```text
+opngw storage sign [OPTIONS] <PATH>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<PATH>` | `<bucket>/<key>` or `s3://<bucket>/<key>` |
+
+| Option | Description |
+| --- | --- |
+| `-X, --method <METHOD>` | `GET`, `HEAD`, `PUT` or `DELETE` [default: GET] |
+| `--expires <EXPIRES>` | Lifetime in seconds (at most the bucket policy's maximum, up to 7 days) [default: 3600] |
+| `--json` | One JSON object instead of the bare URL |
+
+### opngw storage revoke-signed
+
+Revoke every signed URL of a bucket by replacing its signing key
+
+```text
+opngw storage revoke-signed [OPTIONS] <BUCKET>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<BUCKET>` |  |
+
+## opngw db
+
+Databases: SQLite read replicas by region, advisors and PostgreSQL query logs (opngw ADR-0125)
+
+```text
+opngw db [OPTIONS] <COMMAND>
+```
+
+| Command | Description |
+| --- | --- |
+| `opngw db ls` | List the SQLite databases, or with `--postgres` the PostgreSQL instances (their ids) [alias: list] |
+| `opngw db replication` | Show a SQLite database's read replication, or change it: `--mode auto\|disabled` and the regions with replicas (`--regions eu,us`; `--regions ''` for every region) |
+| `opngw db replicas` | Where a SQLite database lives: its primary and replicas with region and lag |
+| `opngw db advisors` | Security and performance findings of a SQLite database, or with `--postgres` of a PostgreSQL instance (missing indexes, unused and duplicate indexes, row level security) |
+| `opngw db query-stats` | The statements a PostgreSQL instance spends its time on (`pg_stat_statements`) |
+| `opngw db query-logs` | The slow-query log of a PostgreSQL instance: five-minute windows whose mean time reached 100 ms (or `--min-mean-ms`), newest first, kept seven days |
+
+### opngw db ls
+
+List the SQLite databases, or with `--postgres` the PostgreSQL instances (their ids)
+
+```text
+opngw db ls [OPTIONS]
+```
+
+| Option | Description |
+| --- | --- |
+| `--postgres` |  |
+| `--json` | One JSON object per line |
+
+### opngw db replication
+
+Show a SQLite database's read replication, or change it: `--mode auto|disabled` and the regions with replicas (`--regions eu,us`; `--regions ''` for every region)
+
+```text
+opngw db replication [OPTIONS] <DATABASE>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DATABASE>` | Database name or id |
+
+| Option | Description |
+| --- | --- |
+| `--mode <MODE>` |  |
+| `--regions <REGIONS>` |  |
+
+### opngw db replicas
+
+Where a SQLite database lives: its primary and replicas with region and lag
+
+```text
+opngw db replicas [OPTIONS] <DATABASE>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DATABASE>` | Database name or id |
+
+| Option | Description |
+| --- | --- |
+| `--json` |  |
+
+### opngw db advisors
+
+Security and performance findings of a SQLite database, or with `--postgres` of a PostgreSQL instance (missing indexes, unused and duplicate indexes, row level security)
+
+```text
+opngw db advisors [OPTIONS] <DATABASE>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DATABASE>` | Database name or id; with `--postgres` the instance id |
+
+| Option | Description |
+| --- | --- |
+| `--postgres` |  |
+| `--category <CATEGORY>` | `security` or `performance` |
+| `--level <LEVEL>` | `error`, `warn` or `info` |
+| `--json` |  |
+
+### opngw db query-stats
+
+The statements a PostgreSQL instance spends its time on (`pg_stat_statements`)
+
+```text
+opngw db query-stats [OPTIONS] <INSTANCE>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<INSTANCE>` | Instance id (`opngw db ls --postgres`) |
+
+| Option | Description |
+| --- | --- |
+| `--order <ORDER>` | `total` (default), `mean`, `calls` or `max` [default: total] |
+| `--limit <LIMIT>` | [default: 20] |
+| `--json` |  |
+
+### opngw db query-logs
+
+The slow-query log of a PostgreSQL instance: five-minute windows whose mean time reached 100 ms (or `--min-mean-ms`), newest first, kept seven days
+
+```text
+opngw db query-logs [OPTIONS] <INSTANCE>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<INSTANCE>` | Instance id (`opngw db ls --postgres`) |
+
+| Option | Description |
+| --- | --- |
+| `--min-mean-ms <MIN_MEAN_MS>` |  |
+| `--since <SINCE>` | Only windows after this time (RFC 3339) |
+| `--limit <LIMIT>` | [default: 50] |
+| `--json` |  |
 
 ## opngw email
 
