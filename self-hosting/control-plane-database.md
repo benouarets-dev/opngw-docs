@@ -33,6 +33,33 @@ max_connections = 16   # optional, PostgreSQL only
 - opngw stores every column as text, 64-bit integers, floats or bytes and compares text bytewise
   (`COLLATE "C"`), so the database's locale does not matter.
 
+## Moving an existing installation from SQLite to PostgreSQL
+
+The move is offline and takes as long as copying the database (seconds for typical
+installations). Gateways and nodes keep serving traffic with their last configuration meanwhile.
+
+1. Create an empty PostgreSQL database and a user that owns it.
+2. Stop every `opngw-control` instance.
+3. Run the copy with the SQLite configuration still in place:
+
+   ```sh
+   opngw-control --config /etc/opngw/control.toml --migrate-to 'postgres://opngw:…@db:5432/opngw' --dry-run
+   opngw-control --config /etc/opngw/control.toml --migrate-to 'postgres://opngw:…@db:5432/opngw'
+   ```
+
+   The command first writes a backup next to the SQLite file
+   (`control.db.pre-postgres-<time>`), keeps the SQLite file locked while it runs, copies every
+   table in one PostgreSQL transaction and compares row counts and a SHA-256 checksum of every
+   table on both sides before it commits. `--dry-run` does all of that and rolls back. The report
+   is printed and written to `control.db.migrated-to-postgres.json`.
+4. Set `[database] url` to the PostgreSQL URL and start the control plane.
+
+Secrets stay sealed: the copy moves the encrypted values byte for byte and never needs the vault
+key, which stays where it is. The audit log's hash chain is preserved for the same reason.
+
+To go back, set the URL to the SQLite file again, as long as nothing was written to PostgreSQL
+since.
+
 ## Backups
 
 - SQLite: `opngw-control --backup <file>` writes a consistent copy (see [Backups](backups.md)).
