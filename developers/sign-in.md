@@ -81,7 +81,9 @@ The directory or client goes with the preview.
 Customers that are organizations are built in: do not build teams, invitations or roles yourself.
 Define roles with permissions in the console, create the organization and invite its first
 member; members invite each other on the account page. With **Organizations** switched on for the
-application, tokens carry `org_id`, `roles` and `permissions`. `organization=<id>` in the
+application (in a hosted application: `organizations: optional` or `required` on its
+[`kind: oidc` resource](bindings.md#sign-in-through-a-user-directory)), tokens carry `org_id`,
+`roles` and `permissions`. `organization=<id>` in the
 authorization request asks for one organization; without it people choose.
 
 ## Accept the tokens on a route

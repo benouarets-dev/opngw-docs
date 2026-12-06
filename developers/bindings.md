@@ -223,6 +223,7 @@ resources:
     component: web             # default: the only component with a route on a host
     redirect: /auth/callback   # default
     scopes: [shop:api]         # API scopes the client may ask for
+    organizations: optional    # tokens carry org_id: none (default), optional or required
 components:
   web:
     env:
@@ -239,6 +240,13 @@ every route host of the component (not `*.` hosts) and keeps its secret. Nothing
 entered by hand. Later deployments add new hosts and scopes to the client. In the application's
 settings another directory, with a new or an existing web client, can be chosen; an existing
 client then gets a new secret. `${auth-directory-id}` is the directory's id.
+
+`organizations` decides whether tokens are for an organization of the person (`org_id`,
+[Organizations](sign-in.md#organizations-b2b)): `none` never, `optional` when the person belongs to
+one (they choose when there are several), `required` always, so people without an organization
+cannot sign in. An application that picks its tenant or customer from `org_id` needs `optional` or
+`required`. When the key is set, every deployment puts the client back to it; without the key a new
+client gets `none` and an existing one keeps what was set in the console.
 
 How the application signs people in is described in [Sign people in](sign-in.md).
 
