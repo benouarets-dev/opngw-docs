@@ -659,7 +659,7 @@ opngw storage revoke-signed [OPTIONS] <BUCKET>
 
 ## opngw db
 
-Databases: SQLite read replicas by region, advisors and PostgreSQL query logs (opngw ADR-0125)
+Databases: SQLite read replicas by region, advisors and PostgreSQL query logs (opngw ADR-0125), the structure and table editor (indexes, foreign keys, row level security, policies; ADR-0126) and manual branches (ADR-0120)
 
 ```text
 opngw db [OPTIONS] <COMMAND>
@@ -673,6 +673,13 @@ opngw db [OPTIONS] <COMMAND>
 | `opngw db advisors` | Security and performance findings of a SQLite database, or with `--postgres` of a PostgreSQL instance (missing indexes, unused and duplicate indexes, row level security) |
 | `opngw db query-stats` | The statements a PostgreSQL instance spends its time on (`pg_stat_statements`) |
 | `opngw db query-logs` | The slow-query log of a PostgreSQL instance: five-minute windows whose mean time reached 100 ms (or `--min-mean-ms`), newest first, kept seven days |
+| `opngw db schema` | The structure of a SQLite database, or with `--postgres` of a PostgreSQL schema: tables, columns, indexes, foreign keys, row level security and policies |
+| `opngw db index` | Create, rename (PostgreSQL) and drop indexes; `--dry-run` only shows the statement |
+| `opngw db fk` | Add, change and drop foreign keys of a PostgreSQL instance |
+| `opngw db rls` | Turn row level security of a PostgreSQL table on or off (`--force` also for its owner) |
+| `opngw db policy` | Create, change and drop row level security policies of a PostgreSQL instance |
+| `opngw db branch` | Manual branches of an application's database, without a preview |
+| `opngw db regions` | The regions of the database nodes (for `replication --regions`) |
 
 ### opngw db ls
 
@@ -774,6 +781,365 @@ opngw db query-logs [OPTIONS] <INSTANCE>
 | `--min-mean-ms <MIN_MEAN_MS>` |  |
 | `--since <SINCE>` | Only windows after this time (RFC 3339) |
 | `--limit <LIMIT>` | [default: 50] |
+| `--json` |  |
+
+### opngw db schema
+
+The structure of a SQLite database, or with `--postgres` of a PostgreSQL schema: tables, columns, indexes, foreign keys, row level security and policies
+
+```text
+opngw db schema [OPTIONS] <DATABASE>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DATABASE>` | Database name or id; with `--postgres` the instance id (`opngw db ls --postgres`) |
+
+| Option | Description |
+| --- | --- |
+| `--postgres` |  |
+| `--schema <SCHEMA>` | PostgreSQL schema (default public) |
+| `--table <TABLE>` | Only this table |
+| `--json` |  |
+
+### opngw db index
+
+Create, rename (PostgreSQL) and drop indexes; `--dry-run` only shows the statement
+
+```text
+opngw db index [OPTIONS] <COMMAND>
+```
+
+| Command | Description |
+| --- | --- |
+| `opngw db index create` | Create an index (`--unique`, partial with `--where`, PostgreSQL `--method`) |
+| `opngw db index rename` | Rename an index (PostgreSQL) |
+| `opngw db index drop` | Drop an index |
+
+#### opngw db index create
+
+Create an index (`--unique`, partial with `--where`, PostgreSQL `--method`)
+
+```text
+opngw db index create [OPTIONS] --table <TABLE> --columns <COLUMNS> <DATABASE>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DATABASE>` | Database name or id; with `--postgres` the instance id (`opngw db ls --postgres`) |
+
+| Option | Description |
+| --- | --- |
+| `--postgres` |  |
+| `--table <TABLE>` |  |
+| `--columns <COLUMNS>` | Key columns, comma separated |
+| `--name <NAME>` | Default `<table>_<columns>_idx` (`_key` when unique) |
+| `--unique` |  |
+| `--where <PREDICATE>` | The partial index's `WHERE` expression |
+| `--method <METHOD>` | PostgreSQL: btree, hash, gin, gist, spgist or brin |
+| `--schema <SCHEMA>` | PostgreSQL schema (default public) |
+| `--dry-run` |  |
+
+#### opngw db index rename
+
+Rename an index (PostgreSQL)
+
+```text
+opngw db index rename [OPTIONS] <INSTANCE> <NAME> <NEW_NAME>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<INSTANCE>` | Instance id |
+| `<NAME>` |  |
+| `<NEW_NAME>` |  |
+
+| Option | Description |
+| --- | --- |
+| `--schema <SCHEMA>` | [default: public] |
+| `--dry-run` |  |
+
+#### opngw db index drop
+
+Drop an index
+
+```text
+opngw db index drop [OPTIONS] <DATABASE> <NAME>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DATABASE>` | Database name or id; with `--postgres` the instance id (`opngw db ls --postgres`) |
+| `<NAME>` |  |
+
+| Option | Description |
+| --- | --- |
+| `--postgres` |  |
+| `--schema <SCHEMA>` | `main` for SQLite; default public for PostgreSQL |
+| `--dry-run` |  |
+
+### opngw db fk
+
+Add, change and drop foreign keys of a PostgreSQL instance
+
+```text
+opngw db fk [OPTIONS] <COMMAND>
+```
+
+| Command | Description |
+| --- | --- |
+| `opngw db fk add` | Add a foreign key (PostgreSQL) |
+| `opngw db fk alter` | Change a foreign key: dropped and added with the new definition in one statement |
+| `opngw db fk drop` | Drop a foreign key |
+
+#### opngw db fk add
+
+Add a foreign key (PostgreSQL)
+
+```text
+opngw db fk add [OPTIONS] --table <TABLE> --columns <COLUMNS> --references <REFERENCES> <INSTANCE>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<INSTANCE>` | Instance id |
+
+| Option | Description |
+| --- | --- |
+| `--table <TABLE>` |  |
+| `--name <NAME>` |  Default `<table>_<columns>_fkey` |
+| `--columns <COLUMNS>` |  The key's columns, comma separated |
+| `--references <REFERENCES>` |  The referenced table |
+| `--references-columns <REFERENCES_COLUMNS>` |  The referenced columns (default: its primary key) |
+| `--references-schema <REFERENCES_SCHEMA>` |  The referenced table's schema (default: the key's) |
+| `--on-delete <ON_DELETE>` |  `no_action`, `restrict`, `cascade`, `set_null` or `set_default` |
+| `--on-update <ON_UPDATE>` |  |
+| `--schema <SCHEMA>` |  [default: public] |
+| `--dry-run` |  |
+
+#### opngw db fk alter
+
+Change a foreign key: dropped and added with the new definition in one statement
+
+```text
+opngw db fk alter [OPTIONS] --columns <COLUMNS> --references <REFERENCES> <INSTANCE> <TABLE> <NAME>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<INSTANCE>` |  |
+| `<TABLE>` |  |
+| `<NAME>` |  |
+
+| Option | Description |
+| --- | --- |
+| `--rename <RENAME>` |  A new name |
+| `--columns <COLUMNS>` |  The key's columns, comma separated |
+| `--references <REFERENCES>` |  The referenced table |
+| `--references-columns <REFERENCES_COLUMNS>` |  The referenced columns (default: its primary key) |
+| `--references-schema <REFERENCES_SCHEMA>` |  The referenced table's schema (default: the key's) |
+| `--on-delete <ON_DELETE>` |  `no_action`, `restrict`, `cascade`, `set_null` or `set_default` |
+| `--on-update <ON_UPDATE>` |  |
+| `--schema <SCHEMA>` |  [default: public] |
+| `--dry-run` |  |
+
+#### opngw db fk drop
+
+Drop a foreign key
+
+```text
+opngw db fk drop [OPTIONS] <INSTANCE> <TABLE> <NAME>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<INSTANCE>` |  |
+| `<TABLE>` |  |
+| `<NAME>` |  |
+
+| Option | Description |
+| --- | --- |
+| `--schema <SCHEMA>` | [default: public] |
+| `--dry-run` |  |
+
+### opngw db rls
+
+Turn row level security of a PostgreSQL table on or off (`--force` also for its owner)
+
+```text
+opngw db rls [OPTIONS] <--enable|--disable> <INSTANCE> <TABLE>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<INSTANCE>` | Instance id |
+| `<TABLE>` |  |
+
+| Option | Description |
+| --- | --- |
+| `--enable` |  |
+| `--disable` |  |
+| `--force` |  |
+| `--no-force` |  |
+| `--schema <SCHEMA>` | [default: public] |
+| `--dry-run` |  |
+
+### opngw db policy
+
+Create, change and drop row level security policies of a PostgreSQL instance
+
+```text
+opngw db policy [OPTIONS] <COMMAND>
+```
+
+| Command | Description |
+| --- | --- |
+| `opngw db policy create` | Create a row level security policy (PostgreSQL) |
+| `opngw db policy alter` | Change a policy's roles, expressions or name |
+| `opngw db policy drop` | Drop a policy |
+
+#### opngw db policy create
+
+Create a row level security policy (PostgreSQL)
+
+```text
+opngw db policy create [OPTIONS] --table <TABLE> --name <NAME> <INSTANCE>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<INSTANCE>` |  |
+
+| Option | Description |
+| --- | --- |
+| `--table <TABLE>` |  |
+| `--name <NAME>` |  |
+| `--command <COMMAND>` | all (default), select, insert, update or delete |
+| `--restrictive` |  |
+| `--roles <ROLES>` | Role names, comma separated (default public); `opngw db schema` shows the instance's |
+| `--using <USING>` |  |
+| `--with-check <WITH_CHECK>` |  |
+| `--schema <SCHEMA>` | [default: public] |
+| `--dry-run` |  |
+
+#### opngw db policy alter
+
+Change a policy's roles, expressions or name
+
+```text
+opngw db policy alter [OPTIONS] <INSTANCE> <TABLE> <NAME>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<INSTANCE>` |  |
+| `<TABLE>` |  |
+| `<NAME>` |  |
+
+| Option | Description |
+| --- | --- |
+| `--rename <RENAME>` |  |
+| `--roles <ROLES>` |  |
+| `--using <USING>` |  |
+| `--with-check <WITH_CHECK>` |  |
+| `--schema <SCHEMA>` | [default: public] |
+| `--dry-run` |  |
+
+#### opngw db policy drop
+
+Drop a policy
+
+```text
+opngw db policy drop [OPTIONS] <INSTANCE> <TABLE> <NAME>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<INSTANCE>` |  |
+| `<TABLE>` |  |
+| `<NAME>` |  |
+
+| Option | Description |
+| --- | --- |
+| `--schema <SCHEMA>` | [default: public] |
+| `--dry-run` |  |
+
+### opngw db branch
+
+Manual branches of an application's database, without a preview
+
+```text
+opngw db branch [OPTIONS] <COMMAND>
+```
+
+| Command | Description |
+| --- | --- |
+| `opngw db branch ls` | List the manual branches of a database [alias: list] |
+| `opngw db branch create` | Branch a database of an application environment: `--mode schema` (default), `copy` or `empty` |
+| `opngw db branch rm` | Remove a manual branch with its database [alias: delete] |
+
+#### opngw db branch ls
+
+List the manual branches of a database
+
+```text
+opngw db branch ls [OPTIONS] <DATABASE>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DATABASE>` | Database name or id; with `--postgres` the instance id (`opngw db ls --postgres`) |
+
+| Option | Description |
+| --- | --- |
+| `--postgres` |  |
+| `--json` |  |
+
+#### opngw db branch create
+
+Branch a database of an application environment: `--mode schema` (default), `copy` or `empty`
+
+```text
+opngw db branch create [OPTIONS] <DATABASE> <NAME>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DATABASE>` | Database name or id; with `--postgres` the instance id (`opngw db ls --postgres`) |
+| `<NAME>` |  |
+
+| Option | Description |
+| --- | --- |
+| `--postgres` |  |
+| `--mode <MODE>` |  |
+
+#### opngw db branch rm
+
+Remove a manual branch with its database
+
+```text
+opngw db branch rm [OPTIONS] <DATABASE> <NAME>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DATABASE>` | Database name or id; with `--postgres` the instance id (`opngw db ls --postgres`) |
+| `<NAME>` |  |
+
+| Option | Description |
+| --- | --- |
+| `--postgres` |  |
+
+### opngw db regions
+
+The regions of the database nodes (for `replication --regions`)
+
+```text
+opngw db regions [OPTIONS]
+```
+
+| Option | Description |
+| --- | --- |
 | `--json` |  |
 
 ## opngw email

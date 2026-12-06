@@ -1,7 +1,7 @@
 ---
 title: Previews
 description: One environment per pull request, with its own hosts, database branches, buckets and user directory, deployed from the pull request and removed when it closes.
-updated: 2026-12-04
+updated: 2026-12-06
 audience: developers
 tags: [previews, pull-requests, environments, database-branches, buckets, sign-in]
 ---
@@ -95,6 +95,10 @@ resources:
 
 Resources bound by reference (`database: <name>`) and external resources are not branched; a
 preview uses them like its base does.
+
+To branch a database by hand, without a pull request, see
+[Manual database branches](databases.md#manual-database-branches): they use the same modes and
+count against the same limit of 10 branched environments per application.
 
 ## Buckets
 

@@ -186,6 +186,11 @@ opngw db replicas shop                      # primary and replicas with region a
   forwarded to the primary.
 - `GET …/databases/{id}/replicas` lists the copies (paginated) with each node's replication
   status.
+- `GET …/databases/regions` lists the regions of the installation's database nodes with their
+  node counts, the `default_region` (where a primary without `primary_region` lives) and the
+  nodes without a region; the console's region pickers offer these
+  ([ADR-0125 addendum](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0125-sqlite-read-replicas-and-sessions.md#addendum-database-regions-for-the-replica-picker-2026-12-06)).
+  `opngw db regions` prints them.
 
 ## PostgreSQL
 
@@ -305,6 +310,95 @@ are read-only unless `"write": true`, which needs `config:deploy`.
 In the console both engines share one editor: schemas and tables on the left, a table's rows
 (with their column types, sortable per page) or structure, or the SQL editor with the Write
 switch (and, for PostgreSQL, the role) on the right.
+
+## Table, relation and policy editor
+
+On top of the editor, opngw describes a database's structure and generates the statements that
+change it, as Supabase's table and policy editors do
+([ADR-0126 addendum](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0126-pgvector-extensions-and-vectorize.md#addendum-table-relation-and-policy-editor-2026-12-06)).
+Every change answers with its SQL; with `"dry_run": true` (`?dry_run=true` for `DELETE`) nothing
+runs, so you can review it first.
+
+```sh
+opngw db schema shop                                   # tables, columns, indexes, foreign keys
+opngw db schema app-production-db --postgres --table posts   # also row level security and policies
+opngw db index create shop --table posts --columns slug --unique --where 'slug IS NOT NULL' --dry-run
+opngw db fk add app-production-db --table posts --columns author_id --references users --on-delete cascade
+opngw db rls app-production-db posts --enable --force
+opngw db policy create app-production-db --table posts --name "read live" --command select \
+  --roles shop_app --using 'live'
+opngw db policy alter app-production-db posts "read live" --using 'live AND author_id IS NOT NULL'
+```
+
+| Endpoint (below `/api/v1/tenants/{tenant}`) | Engines | Purpose |
+| --- | --- | --- |
+| `GET …/editor/schema?schema=&table=` | both | Tables with columns, indexes, foreign keys, row level security, policies; PostgreSQL also the instance's `roles` |
+| `POST …/editor/indexes` | both | `{table, columns, unique?, where?, method?, name?, schema?, dry_run?}` |
+| `PATCH …/editor/indexes/{schema}/{name}` | PostgreSQL | Rename: `{name, dry_run?}` |
+| `DELETE …/editor/indexes/{schema}/{name}` | both | Drop (`main` is SQLite's schema) |
+| `POST …/editor/foreign-keys` | PostgreSQL | `{table, columns, references: {table, columns?, schema?}, on_delete?, on_update?, name?}` |
+| `PATCH …/editor/foreign-keys/{schema}/{table}/{name}` | PostgreSQL | New definition (dropped and added in one statement) |
+| `DELETE …/editor/foreign-keys/{schema}/{table}/{name}` | PostgreSQL | Drop |
+| `PUT …/editor/tables/{schema}/{table}/row-security` | PostgreSQL | `{enabled, forced?}` |
+| `POST …/editor/policies` | PostgreSQL | `{table, name, command?, permissive?, roles?, using?, with_check?}` |
+| `PATCH …/editor/policies/{schema}/{table}/{name}` | PostgreSQL | `{name?, roles?, using?, with_check?}` |
+| `DELETE …/editor/policies/{schema}/{table}/{name}` | PostgreSQL | Drop |
+
+`…` is `…/databases/{id}` for SQLite and `…/postgres/{instance}` for PostgreSQL.
+
+- A change answers `{sql, statements, dry_run, applied, duration_ms}`. Several statements run as
+  one transaction (PostgreSQL: one `DO` block), so a change applies wholly or not at all.
+- Reading and dry runs need `config:read`; applying needs `config:deploy`, as the editor's
+  `write`. PostgreSQL changes run as the owner role. Applied changes are audited
+  (`database.schema`, `postgres.schema`) with their statements.
+- Names are always quoted; `where`, `using` and `with_check` are SQL expressions, put in
+  parentheses as given.
+- Actions are `no_action` (default), `restrict`, `cascade`, `set_null` and `set_default`.
+  Commands are `all` (default), `select`, `insert` (only `with_check`), `update` and `delete`
+  (only `using`). Roles are role names (the schema lists the owner and application roles),
+  `public` (default), `current_user` or `session_user`.
+- SQLite cannot add or drop a foreign key of an existing table without rebuilding it; declare
+  foreign keys in `CREATE TABLE` in a migration. SQLite has no row level security.
+- Errors: `400 invalid` for input that makes no statement, `400 sql_error` (with `sqlstate`) when
+  the database refuses it, `409 not_running` while a PostgreSQL instance is down.
+
+## Manual database branches
+
+Previews branch their databases by themselves ([Previews](previews.md#database-branches)). To try
+a migration or a fix by hand, branch one database of an application environment without a
+preview
+([ADR-0120 addendum](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0120-database-branches-for-previews.md#addendum-manual-branches-without-a-preview-2026-12-06)):
+
+```sh
+opngw db branch create shop-production-db try-index             # SQLite: schema and migration history
+opngw db branch create app-production-db big-fix --postgres --mode copy
+opngw db branch ls app-production-db --postgres                 # name, mode, status, where to reach it
+opngw db branch rm shop-production-db try-index
+```
+
+- Modes as in the manifest's `branch`: `schema` (default: the schema and the migration history,
+  no rows), `copy` (everything; PostgreSQL bases up to 5 GiB) or `empty`.
+- **SQLite:** the branch is a new database (`database_id`) you query in the editor and reach with
+  tokens like any other. `copy` needs agent 0.1.6 or later on every database node.
+- **PostgreSQL:** the branch is a standalone database named after the branch (`postgres_instance`,
+  `postgres_database`) on the runner with the fewest workloads, with the base's major version.
+  It is filled by an export of the base and an import; the base's roles exist there too, so its
+  policies keep working. Reach it with the editor, `POST …/postgres/{instance}/connection`, or a
+  binding `{ kind: postgres, database: <branch name> }`.
+- Names have 1–30 lowercase letters, digits and `-` and start with a letter; a PostgreSQL branch's
+  name must also be free among the tenant's standalone databases.
+- `status` goes `pending` → `copying` → `ready` (or `failed` with a `message`; remove the branch
+  and create it again). A branch not ready within 10 minutes (SQLite) or 60 minutes (PostgreSQL)
+  fails.
+- An application has at most 10 previews and manual branches with database branches together
+  (`422 branch_quota`). Only databases of application environments can be branched (`422
+  not_supported` for a standalone database or a branch); copy those with an export and an import.
+- Removing a branch deletes its database. A PostgreSQL branch an environment binds is refused
+  (`409 in_use`); its backups expire after seven days.
+- Listing needs `config:read`; creating and removing need `config:write`.
+
+The API is `GET|POST …/databases/{id}/branches`, `GET|POST …/postgres/{instance}/branches` and
+`DELETE …/branches/{name}`; `POST` takes `{name, mode?}`.
 
 ## Advisors and query logs
 
