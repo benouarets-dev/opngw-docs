@@ -165,7 +165,9 @@ on a replica, its lag (`lag_commits`, `lag_ms`).
 When the installation's database nodes sit in several regions
 ([ADR-0125 addendum](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0125-sqlite-read-replicas-and-sessions.md#addendum-read-replicas-in-other-regions-2026-12-06)),
 choose where the primary lives when you create the database (D1's location hint) and where
-replicas run:
+replicas run. In the console, the **Read replication** step of a new database sets the mode, the
+primary region and the replica regions; the database's **Replicas** tab changes mode and regions
+later and lists every node holding a copy with its region, role, lag and last pull. Through the API:
 
 ```sh
 curl -X POST "$OPNGW_URL/api/v1/tenants/$TENANT/databases" \
@@ -309,6 +311,12 @@ switch (and, for PostgreSQL, the role) on the right.
 As Supabase's advisors, opngw looks for common mistakes in a database's catalog
 ([ADR-0126 addendum](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0126-pgvector-extensions-and-vectorize.md#addendum-advisors-and-query-logs-2026-12-06)).
 Nothing is stored: every request reads the catalog again.
+
+In the console, a SQLite database's **Advisors** tab and a PostgreSQL instance's **Advisors &
+queries** button list the findings with their severity, what was found and the remediation,
+filtered by category. For a PostgreSQL instance, **Query stats** shows `pg_stat_statements`
+(sortable by total, mean, longest time and calls) and **Slow query log** the logged five-minute
+windows, newest first, filtered by a minimum mean time.
 
 ```sh
 opngw db advisors shop                                  # a SQLite database

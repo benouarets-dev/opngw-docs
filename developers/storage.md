@@ -225,6 +225,10 @@ which keys its public hosts serve, which signed URLs opngw issues, and a CORS ru
 A bucket that never had one behaves as `{}`: public hosts serve every key, signed URLs for every
 method up to 7 days, no CORS.
 
+In the console, open the bucket's **Policy** tab (**Storage → bucket → Policy**): public prefixes
+and signed-URL prefixes one per line, the signed-URL methods and longest lifetime, and the CORS
+rule (no allowed origins: no CORS).
+
 ```sh
 opngw storage policy media                     # show it
 opngw storage policy media --set policy.json   # replace it (- reads standard input)
@@ -256,6 +260,10 @@ The API is `GET`/`PUT …/storage/buckets/{name}/policy`.
 
 A signed URL is a presigned S3 request at the installation's S3 endpoint: whoever holds it may
 send that one method to that one object until it expires, without credentials.
+
+In the console, the bucket's **Policy** tab issues one under **Signed URL** (method, object key and
+a lifetime up to the policy's longest) and shows it once with a copy button; **Revoke all signed
+URLs** replaces the signing key after a confirmation, so every URL issued before stops working.
 
 ```sh
 opngw storage sign s3://media/reports/2026.pdf --expires 600       # a download link
