@@ -1,7 +1,7 @@
 ---
 title: Database changes
 description: Change streams of SQLite and PostgreSQL resources, with the events of every insert, update and delete.
-updated: 2026-12-05
+updated: 2026-12-06
 audience: developers
 tags: [databases, sqlite, postgres, changes, events, data]
 ---
@@ -133,7 +133,7 @@ components:
 
 At most 10 webhooks per resource. The SDKs parse a delivered event: `parseDatabaseChange(body)`
 (TypeScript), `ParseDatabaseChange` (Go), `parse_database_change` (Python),
-`DatabaseChange::parse` (Rust):
+`DatabaseChange::parse` (Rust), `DatabaseChange.Parse` (C#), `DatabaseChange.parse` (Java):
 
 ```ts
 import { parseDatabaseChange } from "@opngw/sdk"

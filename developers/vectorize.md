@@ -1,7 +1,7 @@
 ---
 title: Vector search
 description: Vector indexes like Cloudflare Vectorize, stored with pgvector in your application's PostgreSQL, reached through a binding.
-updated: 2026-12-05
+updated: 2026-12-06
 audience: developers
 tags: [vectorize, pgvector, embeddings, bindings, sdk, data]
 ---
@@ -68,22 +68,36 @@ await index.deleteByIds(["doc-1"])
 const info = await index.describe()      // { dimensions, vectorCount, processedUpToMutation, … }
 ```
 
-Go, Python and Rust have the same calls:
+Go, Python, Rust, C# and Java have the same calls:
 
-```go
+```go example
 index, err := env.Vectorize("embeddings")
 matches, err := index.Query(ctx, embedding, opngw.VectorQuery{TopK: 5, ReturnMetadata: "all",
     Filter: map[string]any{"genre": "drama"}})
 ```
 
-```python
+```py example
 index = env.vectorize("embeddings")
 matches = index.query(embedding, top_k=5, return_metadata="all", filter={"genre": "drama"})
 ```
 
-```rust
+```rs example
 let index = env.vectorize("embeddings")?;
 let matches = index.query(&embedding, &VectorQuery { top_k: Some(5), ..Default::default() }).await?;
+```
+
+```cs example
+var index = env.Vectorize("embeddings");
+var matches = await index.QueryAsync(embedding, new VectorQuery
+{
+    TopK = 5, ReturnMetadata = ReturnMetadata.All, Filter = new { genre = "drama" },
+});
+```
+
+```java example
+VectorizeIndex index = env.vectorize("embeddings");
+VectorMatches matches = index.query(embedding, VectorQuery.defaults().withTopK(5)
+    .withReturnMetadata(VectorQuery.ReturnMetadata.ALL).withFilter(Map.of("genre", "drama")));
 ```
 
 `insert` keeps a vector whose id exists; `upsert` replaces it in full (values, namespace and

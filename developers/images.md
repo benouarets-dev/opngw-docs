@@ -1,7 +1,7 @@
 ---
 title: Images
 description: Resize, crop and convert images like Cloudflare Images, with /cdn-cgi/image/ URLs on your hosts and the images binding in code.
-updated: 2026-12-05
+updated: 2026-12-06
 audience: developers
 tags: [images, cdn-cgi, resizing, avif, webp, bindings, sdk, cache]
 ---
@@ -77,7 +77,8 @@ export default {
 ```
 
 The SDKs have the same calls in every language: `images(name)` in TypeScript, `env.Images(name)`
-in Go, `env.images(name)` in Python and `Env::images(name)` in Rust (see [SDK](sdk.md)).
+in Go and C#, `env.images(name)` in Python and Java and `Env::images(name)` in Rust (see
+[SDK](sdk.md)).
 Failures throw an error with Cloudflare's numeric `code` and the message
 `IMAGES_TRANSFORM_ERROR <code>: …`. Binding results are not cached: set `Cache-Control` on the
 response yourself, as on Cloudflare.

@@ -602,6 +602,57 @@ mail.send(RawEmail::new("noreply@example.com", ["ops@example.com"], raw_mime))
 let status = mail.status(&sent.message_id).await?; // opngw: status.status, status.events
 ```
 
+```cs example
+using Opngw.Sdk;
+
+var mail = env.Email("mail");
+
+try
+{
+    var sent = await mail.SendAsync(new EmailMessageBuilder
+    {
+        From = new EmailAddress("noreply@example.com", "Shop"),
+        To = ["ops@example.com"],
+        Subject = "Disk almost full",
+        Text = "Volume data is at 91 %.",
+        Html = "<p>Volume <b>data</b> is at 91 %.</p>",
+        Attachments = [new Attachment(csv, "usage.csv", "text/csv")],
+    }, idempotencyKey: $"disk-alert-{day}"); // opngw
+    var status = await mail.StatusAsync(sent.MessageId); // opngw: status.Status, status.Events
+}
+catch (EmailSendException e) when (e.Code == "E_RATE_LIMIT_EXCEEDED")
+{
+    // wait e.RetryAfter, then try again
+}
+
+// A raw MIME message; From must be the address of its From header.
+await mail.SendRawAsync("noreply@example.com", ["ops@example.com"], rawMime);
+```
+
+```java example
+import com.opngw.sdk.*;
+
+EmailBinding mail = env.email("mail");
+
+try {
+  EmailSendResult sent = mail.send(new EmailMessageBuilder()
+      .from(new EmailAddress("noreply@example.com", "Shop"))
+      .to("ops@example.com")
+      .subject("Disk almost full")
+      .text("Volume data is at 91 %.")
+      .html("<p>Volume <b>data</b> is at 91 %.</p>")
+      .attachment(Attachment.of(csv, "usage.csv", "text/csv"))
+      .idempotencyKey("disk-alert-" + day)); // opngw
+  EmailStatus status = mail.status(sent.messageId()); // opngw: status.status(), status.events()
+} catch (EmailSendException e) {
+  if (!e.code().equals("E_RATE_LIMIT_EXCEEDED")) throw e;
+  // wait e.retryAfter() (an Optional<Duration>), then try again
+}
+
+// A raw MIME message; From must be the address of its From header.
+mail.sendRaw("noreply@example.com", List.of("ops@example.com"), rawMime);
+```
+
 Addresses are a string or an address with `email` and `name`; `to`, `cc` and `bcc` take one
 address or a list. Attachment content is bytes, or a string that is base64 already. `status`
 takes the `messageId` (or opngw's id). opngw's extras are the idempotency key, `unsubscribe` and
@@ -629,12 +680,13 @@ A refusal is an error whose code is Cloudflare's:
 
 The SDKs raise them as `EmailSendError` (TypeScript and Python, `code` and
 `retryAfter`/`retry_after`), an `*opngw.Error` in the category `opngw.ErrEmail` (Go, `Code`,
-`RetryAfter`; `E_RATE_LIMIT_EXCEEDED` also matches `opngw.ErrRateLimited`) or an `Error` of
-`ErrorKind::Email` (Rust, `code()`, `retry_after()`). A message that does not match the interface
-(no recipient, an attachment without `filename` or `type`) fails before any request: a `TypeError`
-without a code in TypeScript and Python, `ErrInvalid` in Go, `ErrorKind::Invalid` in Rust. In the
-local dev runtime the binding applies the same checks and codes and writes every message as an
-`.eml` file.
+`RetryAfter`; `E_RATE_LIMIT_EXCEEDED` also matches `opngw.ErrRateLimited`), an `Error` of
+`ErrorKind::Email` (Rust, `code()`, `retry_after()`) or an `EmailSendException` (C# `Code`,
+`RetryAfter`; Java `code()`, `retryAfter()`). A message that does not match the interface (no
+recipient, an attachment without `filename` or `type`) fails before any request: a `TypeError`
+without a code in TypeScript and Python, `ErrInvalid` in Go, `ErrorKind::Invalid` in Rust, an
+`ArgumentException` in C#, an `IllegalArgumentException` in Java. In the local dev runtime the
+binding applies the same checks and codes and writes every message as an `.eml` file.
 
 ## Attachments and raw messages
 
@@ -1054,6 +1106,29 @@ def on_mail(message: opngw.EmailMessage) -> None:  # or async def
 
 
 app = opngw.Invocations(email=on_mail).asgi(fastapi_app)  # or .wsgi(flask_app.wsgi_app)
+```
+
+```cs title="Container (C#)"
+app.UseOpngwInvocations(new Invocations // Opngw.Sdk.AspNetCore
+{
+    Email = (message, ct) =>
+    {
+        if (message.Auth.Dmarc == "fail") { message.SetReject("DMARC failed"); return Task.CompletedTask; }
+        message.Forward("me@inbox.example", new Dictionary<string, string> { ["X-Ticket"] = "42" });
+        message.Reply(new EmailReply { Subject = $"Re: {message.Subject}", Text = "Your order ships tomorrow." });
+        return Task.CompletedTask;
+    },
+});
+```
+
+```java title="Container (Java)"
+Invocations invocations = Invocations.builder()
+    .email(message -> {
+      if ("fail".equals(message.auth().dmarc())) { message.setReject("DMARC failed"); return; }
+      message.forward("me@inbox.example", Map.of("X-Ticket", "42"));
+      message.reply(EmailReply.of("Re: " + message.subject(), "Your order ships tomorrow."));
+    })
+    .build(); // InvocationsHttpHandler or InvocationsFilter in front of the application
 ```
 
 Unlike Workers, `forward()` and `reply()` resolve once **recorded**, not on delivery: opngw

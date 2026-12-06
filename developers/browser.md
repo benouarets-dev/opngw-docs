@@ -1,7 +1,7 @@
 ---
 title: Browser Run
 description: Headless Chromium for your applications, compatible with Cloudflare Browser Run (Browser Rendering): Puppeteer, Playwright and quick actions through a browser binding.
-updated: 2026-12-05
+updated: 2026-12-06
 audience: developers
 tags: [browser, puppeteer, playwright, pdf, screenshot, bindings, sdk]
 ---
@@ -65,7 +65,9 @@ const instance = await puppeteer.connect({ browserWSEndpoint: chrome.webSocketUr
 
 Go (`env.Browser("browser")`: `Acquire`, `WebSocketURL`, `Content`, `PDF`, …), Python
 (`env.browser("browser")`: `acquire`, `websocket_url`, `content`, `pdf`, …; `opngw.aio` too) and
-Rust (`env.browser("browser")?`: `acquire`, `websocket_url`, `content`, `pdf`, …) have the same
+Rust (`env.browser("browser")?`: `acquire`, `websocket_url`, `content`, `pdf`, …), C#
+(`env.Browser("browser")`: `AcquireAsync`, `WebSocketUrl`, `ContentAsync`, `PdfAsync`, …) and
+Java (`env.browser("browser")`: `acquire`, `webSocketUrl`, `content`, `pdf`, …) have the same
 calls.
 
 ## Quick actions
@@ -119,8 +121,8 @@ Watch a session while it runs, and take control of it when you need to click or 
   page live; **Take control** forwards your mouse, touch and keyboard to it (needs the deploy
   permission and is recorded in the audit log). **Close** ends a session.
 - **From code:** `getLiveView(sessionId, { targetId, mode })` on the binding in an isolate, or the
-  SDKs' `liveViewUrl` (Go `LiveViewURL`, Python and Rust `live_view_url`), answers
-  `{ liveViewUrl, devtoolsFrontendUrl, expiresAt }`. The URL opens the console's Live View page
+  SDKs' `liveViewUrl` (Go `LiveViewURL`, Python and Rust `live_view_url`, C#
+  `LiveViewUrlAsync`), answers `{ liveViewUrl, devtoolsFrontendUrl, expiresAt }`. The URL opens the console's Live View page
   without a sign-in, so treat it like a password: it may be used to connect for 5 minutes by
   default (`liveViewUrlExpiresInMs`, at most an hour); a viewer connected by then stays until the
   session ends. `mode: "interactive"` lets its holder drive the page.

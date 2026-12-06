@@ -1,7 +1,7 @@
 ---
 title: Identity header
 description: Verify the signed X-Opngw-Identity header in your application on every request.
-updated: 2026-12-04
+updated: 2026-12-06
 audience: developers
 tags: [identity, jws, jwt, security, eddsa]
 ---
@@ -48,8 +48,8 @@ refresh once when a token has an unknown `kid`, then reject.
 ## Verify it
 
 The [SDKs](sdk.md#the-identity-header) verify it in every language (`verifyIdentity`,
-`opngw.VerifyIdentity`, `opngw.verify_identity`, `opngw::identity::verify_identity`), with a
-cached key set. Otherwise use a JOSE library of your language, or the starters in
+`opngw.VerifyIdentity`, `opngw.verify_identity`, `opngw::identity::verify_identity`,
+`Identity.VerifyAsync` in C#, `Identity.verify` in Java), with a cached key set. Otherwise use a JOSE library of your language, or the starters in
 [opngw-skills](https://github.com/benouarets-dev/opngw-skills/tree/main/opngw-app/assets) (Node.js, Python and Go).
 
 ```rust tab="Rust"
@@ -83,6 +83,20 @@ def identity(header: str) -> dict:
     key = jwks.get_signing_key_from_jwt(header)
     return jwt.decode(header, key.key, algorithms=["EdDSA"], issuer="opngw",
                       audience=POOL_ID, leeway=5)
+```
+
+```cs tab="C# (Opngw.Sdk)"
+using var keys = new RemoteIdentityKeys("https://gateway.example.com/.well-known/opngw/jwks.json");
+
+var identity = await Identity.VerifyAsync(request.Headers[Identity.Header],
+    new VerifyIdentityOptions { Keys = keys, Audience = poolId }); // IdentityException on failure
+```
+
+```java tab="Java (com.opngw:sdk)"
+IdentityKeys keys = new RemoteIdentityKeys("https://gateway.example.com/.well-known/opngw/jwks.json");
+
+Identity identity = Identity.verify(request.getHeader(Identity.HEADER),
+    VerifyIdentityOptions.of(keys, poolId)); // IdentityException on failure
 ```
 
 ## What else the application receives

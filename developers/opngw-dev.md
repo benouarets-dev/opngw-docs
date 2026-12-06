@@ -1,7 +1,7 @@
 ---
 title: Run an application locally with opngw dev
 description: opngw dev runs an application with all its bindings on your machine without Docker, like wrangler dev — isolates in a local workerd, containers as processes, state kept between runs.
-updated: 2026-12-05
+updated: 2026-12-06
 audience: developers
 tags: [local-development, cli, isolates, bindings, workers, wrangler]
 ---
@@ -40,7 +40,7 @@ Open the address, change a file and the component reloads. Stop with Ctrl-C.
 |---|---|
 | `isolate` (Workers code, frameworks with a Cloudflare adapter) | A local workerd with the same configuration the runner generates. |
 | `api`, `application`, `worker` (containers) | A process with the preset's dev command, e.g. `next dev` or `npm run dev`. |
-| Durable Object classes in Go, Python, Rust or TypeScript on Node | A class host process, like on a runner. |
+| Durable Object classes in Go, Python, Rust, C#, Java or TypeScript on Node | A class host process, like on a runner. |
 
 A component can bring its own command with `dev:` in the manifest; it replaces the preset's local
 steps. `watch: false` means the command reloads by itself, so `opngw dev` doesn't restart it:

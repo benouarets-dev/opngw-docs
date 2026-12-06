@@ -1,7 +1,7 @@
 ---
 title: Databases
 description: SQLite databases with an HTTP query API, managed PostgreSQL, the database editor, backups and point-in-time restore.
-updated: 2026-12-05
+updated: 2026-12-06
 audience: developers
 tags: [databases, sqlite, postgres, backups, restore]
 ---
@@ -249,9 +249,12 @@ await client.query("COMMIT")
 
 Go: `opngw.ClaimsStatement(opngw.IdentityClaims(identity))` with pgx in a transaction; Python:
 `claims_statement(identity_claims(identity), paramstyle="format")` for psycopg (`"numeric"` for
-asyncpg); Rust: `claims_statement(&identity_claims(&identity))` with sqlx. A transaction without
-claims sees `auth.uid()` null and `auth.role()` `anon`. The claims are as trustworthy as the code
-that sets them: build them only from a verified identity.
+asyncpg); Rust: `claims_statement(&identity_claims(&identity))` with sqlx; C#:
+`Postgres.ClaimsStatement(Postgres.IdentityClaims(identity))` with Npgsql; Java:
+`Postgres.claimsStatement(Postgres.identityClaims(identity)).execute(conn)` with JDBC
+(`claimsStatementNumbered` for R2DBC and Vert.x). A transaction without claims sees `auth.uid()`
+null and `auth.role()` `anon`. The claims are as trustworthy as the code that sets them: build
+them only from a verified identity.
 
 ## Database editor
 

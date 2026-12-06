@@ -1,7 +1,7 @@
 ---
 title: Object storage
 description: S3-compatible buckets and access keys for your applications and tools.
-updated: 2026-12-05
+updated: 2026-12-06
 audience: developers
 tags: [storage, s3, buckets, access-keys, public-buckets, custom-domains]
 ---
@@ -75,12 +75,20 @@ import { env } from "@opngw/sdk"
 await env.files.put(`receipts/${id}.pdf`, body)   // inside an application environment
 ```
 
+```cs tab="Opngw.Sdk (C#)"
+await env.Bucket("files").PutAsync($"receipts/{id}.pdf", body);   // inside an application environment
+```
+
+```java tab="com.opngw:sdk (Java)"
+env.bucket("files").put("receipts/" + id + ".pdf", body);   // inside an application environment
+```
+
 Supported: objects (single and multipart uploads up to 5 GiB per part, ranges, conditional
 requests, copies), listings, batch deletes and presigned URLs. The platform route allows bodies up
 to 5.5 GiB and five minutes to the response; SDKs switch to multipart uploads for large files on
 their own. Details and limits are in ADR-0060.
 
-Through a binding (`@opngw/sdk`, Go SDK), reads and uploads take the same conditions as R2's
+Through a binding (every [SDK](sdk.md)), reads and uploads take the same conditions as R2's
 `onlyIf`: entity tags (`etagMatches`, `etagDoesNotMatch`) and upload dates (`uploadedBefore`,
 `uploadedAfter`). A conditional upload stores nothing when its condition doesn't hold, also when
 the object changes while it runs ([ADR-0083](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0083-bindings-and-internal-data-services.md)).

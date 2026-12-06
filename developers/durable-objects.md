@@ -1,7 +1,7 @@
 ---
 title: Durable Objects
-description: Stateful actors with their own SQLite storage, alarms, RPC and hibernating WebSockets, written in TypeScript, JavaScript, Go, Python or Rust and callable from every component.
-updated: 2026-12-04
+description: Stateful actors with their own SQLite storage, alarms, RPC and hibernating WebSockets, written in TypeScript, JavaScript, Go, Python, Rust, C# or Java and callable from every component.
+updated: 2026-12-06
 audience: developers
 tags: [durable-objects, isolates, containers, bindings, data, sdk]
 ---
@@ -13,8 +13,8 @@ and must never be changed by two requests at once.
 
 Classes can be written in every language with an opngw SDK, with the same functions everywhere:
 JavaScript and TypeScript in [isolate components](applications/components.md#isolates) (workerd,
-so code written for Cloudflare runs unchanged), and TypeScript on Node, Go, Python and Rust in
-container components. Every component of the environment can call every class, whatever the
+so code written for Cloudflare runs unchanged), and TypeScript on Node, Go, Python, Rust, C# and
+Java in container components. Every component of the environment can call every class, whatever the
 language on either side.
 
 ## Concepts
@@ -28,8 +28,8 @@ language on either side.
   WebSocket message). There are no locks to take: an object's code never races with itself.
 - **Storage.** Each object has its own SQLite database: a key-value API and SQL on the same
   file, with transactions. Storage calls do their work synchronously (in TypeScript the
-  key-value calls return promises that are already settled, as in workerd; Go, Python and Rust
-  call storage without `await`), and every write is committed before the call that made it
+  key-value calls return promises that are already settled, as in workerd; Go, Python, Rust, C#
+  and Java call storage without `await`), and every write is committed before the call that made it
   returns, so an answer, a WebSocket message or an outgoing call never leaves before the writes
   before it.
 - **Alarms.** An object can set one alarm; at that time it gets an `alarm()` event, also while
@@ -93,8 +93,8 @@ components:
   `kind: workflow` components cannot host classes (they run on demand).
 - At most 16 namespaces per manifest, and one namespace per class and component.
 - Every component of the environment gets the namespace as `env.<resource>` (the SDK's
-  `env.counters`, `env.DurableObject("counters")`, `env.durable_object("counters")`), except
-  workflow components.
+  `env.counters`, `env.DurableObject("counters")`, `env.durable_object("counters")`,
+  `env.durableObject("counters")`), except workflow components.
 - A namespace keeps its data across deployments; its storage key is the application, the
   environment and `class_name`, so renaming the class starts an empty namespace.
 
@@ -322,6 +322,108 @@ let invocations = Invocations::new().object::<Counter>("Counter");
 let app = axum::Router::new().layer(invocations.layer());
 ```
 
+```cs example
+using System.Globalization;
+using Opngw.Sdk;
+using Opngw.Sdk.AspNetCore;
+using Opngw.Sdk.Objects;
+
+// Register the class where the invocations are answered (ASP.NET Core here).
+using var env = Env.FromEnvironment();
+using var objects = new ObjectHost(env).Register<Counter>();
+var app = WebApplication.CreateBuilder(args).Build();
+app.UseOpngwInvocations(new Invocations { Objects = objects });
+app.Run();
+
+public sealed class Counter : DurableObject
+{
+    public Counter(State ctx, Env env) : base(ctx, env)
+    {
+        // Not awaited in a constructor: it holds every other event until it ends.
+        _ = ctx.BlockConcurrencyWhileAsync(() =>
+        {
+            ctx.Storage.Sql.Exec("CREATE TABLE IF NOT EXISTS hits (at INTEGER)");
+            return Task.CompletedTask;
+        });
+    }
+
+    // The RPC method "increment" (public instance methods, first letter lowercased, an Async
+    // suffix dropped).
+    public long Increment(long by = 1)
+    {
+        var count = Ctx.Storage.Get<long>("count") + by;
+        Ctx.Storage.Put("count", count);
+        Ctx.Storage.Sql.Exec("INSERT INTO hits VALUES (?)", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        if (Ctx.Storage.GetAlarm() is null)
+        {
+            Ctx.Storage.SetAlarm(DateTimeOffset.UtcNow.AddHours(1));
+        }
+        return count;
+    }
+
+    public override Task<Response> FetchAsync(Request request, CancellationToken cancellationToken) =>
+        Task.FromResult(Response.Text(Ctx.Storage.Get<long>("count").ToString(CultureInfo.InvariantCulture)));
+
+    public override Task AlarmAsync(AlarmInfo info, CancellationToken cancellationToken)
+    {
+        Ctx.Storage.Sql.Exec("DELETE FROM hits WHERE at < ?", DateTimeOffset.UtcNow.AddDays(-1).ToUnixTimeMilliseconds());
+        return Task.CompletedTask;
+    }
+}
+```
+
+```java example
+import com.opngw.sdk.*;
+import com.opngw.sdk.objects.*;
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.Executors;
+
+public class Counter extends DurableObject {
+  public Counter(State ctx, Env env) throws Exception {
+    super(ctx, env);
+    // A throw here resets the object and fails the event that constructed it.
+    ctx.blockConcurrencyWhile(() -> ctx.storage().sql().exec("CREATE TABLE IF NOT EXISTS hits (at INTEGER)"));
+  }
+
+  // The RPC method "increment" (public instance methods, named as written).
+  public long increment(long by) {
+    Long stored = ctx.storage().get("count", Long.class);
+    long count = (stored == null ? 0 : stored) + by;
+    ctx.storage().put("count", count);
+    ctx.storage().sql().exec("INSERT INTO hits VALUES (?)", System.currentTimeMillis());
+    if (ctx.storage().getAlarm() == null) {
+      ctx.storage().setAlarm(Instant.now().plus(Duration.ofHours(1)));
+    }
+    return count;
+  }
+
+  @Override
+  public Response fetch(Request request) {
+    Long count = ctx.storage().get("count", Long.class);
+    return Response.text(String.valueOf(count == null ? 0 : count));
+  }
+
+  @Override
+  public void alarm(AlarmInfo info) {
+    ctx.storage().sql().exec("DELETE FROM hits WHERE at < ?", System.currentTimeMillis() - 86_400_000L);
+  }
+
+  public static void main(String[] args) throws Exception {
+    Env env = Env.fromEnv();
+    ObjectHost objects = ObjectHost.builder(env).register(Counter.class, Counter::new).build();
+    Invocations invocations = Invocations.builder().objectHost(objects).build();
+    HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);
+    // app: the application's HttpHandler (null answers 404); servlet containers use InvocationsFilter.
+    server.createContext("/", new InvocationsHttpHandler(invocations, app));
+    server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+    server.start();
+  }
+}
+```
+
 - **Registering.** TypeScript on Node: classes extend `DurableObject` from
   `@opngw/sdk/objects` (Node only, on `node:sqlite`; `@opngw/sdk/workers` is for isolates) and
   are registered with `opngwMiddleware({ objects: { Counter } })` or
@@ -333,12 +435,22 @@ let app = axum::Router::new().layer(invocations.layer());
   `__name__`. Rust: a type implements `opngw::objects::DurableObject` (`fetch`,
   `rpc(method, args)`, `alarm`, `web_socket_message`, `web_socket_close`, `web_socket_error`)
   and `Invocations::new().object::<Counter>("Counter")` registers it; this needs the crate
-  feature `objects` (`cargo add opngw-sdk --features objects`).
+  feature `objects` (`cargo add opngw-sdk --features objects`). C#: classes extend
+  `Opngw.Sdk.Objects.DurableObject` with a public constructor `(State, Env)`;
+  `new ObjectHost(env).Register<Counter>()` (or `Register("Counter", factory)`) is handed to
+  `new Invocations { Objects = … }`, in front of ASP.NET Core with `app.UseOpngwInvocations`.
+  Java: classes extend `com.opngw.sdk.objects.DurableObject`;
+  `ObjectHost.builder(env).register(Counter.class, Counter::new).build()` is handed to
+  `Invocations.builder().objectHost(…)`, served by `InvocationsHttpHandler` (the JDK's server)
+  or `InvocationsFilter` (`com.opngw:sdk-servlet`). Classes in a named module open or export
+  their package to `com.opngw.sdk.objects`.
 - **Methods** are called by their name as written in the class's language (`increment`,
   `get_count`); Go registers its exported methods with the first letter lowercased
-  (`Increment` → `increment`), so a JavaScript caller writes `stub.increment()`. `fetch`,
-  `alarm`, the constructor and the WebSocket handlers are not RPC methods.
-- **`ctx`** (Go `state`) has `id` (with `name` for an id made by name), `storage`,
+  (`Increment` → `increment`), so a JavaScript caller writes `stub.increment()`; C# registers its
+  public instance methods the same way and drops an `Async` suffix (`IncrementAsync` →
+  `increment`), Java names them as written. `fetch`, `alarm`, the constructor and the WebSocket
+  handlers are not RPC methods.
+- **`ctx`** (Go `state`, C# `Ctx`) has `id` (with `name` for an id made by name), `storage`,
   `blockConcurrencyWhile`, `waitUntil` and the WebSocket calls below.
 - A class that is not registered fails its host with
   `class Counter is not registered (registered: …)`, as workerd fails a class the module does not
@@ -440,15 +552,58 @@ let fresh = counters.new_unique_id()?;
 let again = counters.get(&counters.id_from_string(&fresh.to_string())?);
 ```
 
+```cs example
+var counters = env.DurableObject("counters");
+
+var stub = counters.GetByName("visits");
+try
+{
+    var count = await stub.CallAsync<long>("increment", [1]); // the decoded result
+}
+catch (ObjectException err) when (err.Name == "RangeError")
+{
+    // A method that threw: err.Name and err.Detail are the remote ones.
+    Console.Error.WriteLine(err.Detail);
+}
+using var page = await stub.FetchAsync("https://counter/stats?day=today"); // an HttpResponseMessage
+
+var id = counters.IdFromName("visits"); // the same id as GetByName("visits")
+var fresh = counters.NewUniqueId();
+var again = counters.Get(counters.IdFromString(fresh.ToString()));
+```
+
+```java example
+DurableObjectNamespace counters = env.durableObject("counters");
+
+DurableObjectStub stub = counters.getByName("visits");
+try {
+  long count = stub.callAs(Long.class, "increment", 1); // or stub.call(…): the decoded result
+} catch (ObjectException err) {
+  // A method that threw: err.name() and err.message() are the remote ones.
+  System.err.println("increment failed: " + err.name() + ": " + err.message());
+}
+try (ServiceResponse page = stub.fetch("https://counter/stats?day=today")) {
+  String stats = page.text();
+}
+
+DurableObjectId id = counters.idFromName("visits"); // the same id as getByName("visits")
+DurableObjectId fresh = counters.newUniqueId();
+DurableObjectStub again = counters.get(counters.idFromString(fresh.toString()));
+```
+
 - The host and scheme of a `fetch` URL do not matter; the object gets the path and the query.
 - **Results:** TypeScript and Python return the decoded value. Go's `stub.Call` returns an
   `*opngw.RPCResult` with `Decode(&v)` and `Raw()`; Rust's `stub.call` returns a
-  `serde_json::Value`, `stub.call_as::<T>` your type.
+  `serde_json::Value`, `stub.call_as::<T>` your type. C#'s `CallAsync<T>` decodes into your
+  type, `CallAsync` returns an `RpcResult` (`Raw`, `Value()`, `Decode<T>()`); Java's `call`
+  returns the decoded value, `callAs(type, …)` your type.
 - **Exceptions** in the object come back as the language's error with the remote `name` and
   `message`: TypeScript an `Error` with that `name`, Go `*opngw.ObjectError`, Python
   `opngw.ObjectError`, Rust an `opngw::Error` of kind `ErrorKind::Object` with
-  `object_name()` and `object_message()` (its `Display` prints `name: message`). Failures of the call
-  itself (`unavailable`, `overloaded`, `timeout`, …) keep the SDK's other error categories.
+  `object_name()` and `object_message()` (its `Display` prints `name: message`), C#
+  `ObjectException` (`Name`, `Detail`), Java `ObjectException` (`name()`, `message()`).
+  Failures of the call itself (`unavailable`, `overloaded`, `timeout`, …) keep the SDK's other
+  error categories.
 - Location hints and jurisdictions are accepted and ignored.
 
 ### Values between languages
@@ -459,8 +614,8 @@ language can read them:
 
 - JSON's own values travel as themselves.
 - Integers beyond ±(2^53 − 1) and every JavaScript `bigint`: `{"$opngw": "bigint", "v": "<decimal>"}`.
-- Bytes (TypeScript `Uint8Array`/`ArrayBuffer`, Go `[]byte`, Python `bytes`, Rust `Vec<u8>`):
-  `{"$opngw": "bytes", "v": "<base64>"}`.
+- Bytes (TypeScript `Uint8Array`/`ArrayBuffer`, Go `[]byte`, Python `bytes`, Rust `Vec<u8>`,
+  C# and Java `byte[]`): `{"$opngw": "bytes", "v": "<base64>"}`.
 - Dates: `{"$opngw": "date", "v": <unix ms>}`; `undefined`: `{"$opngw": "undefined"}`.
 - Maps and sets: `{"$opngw": "map", "v": [[k, v], …]}`, `{"$opngw": "set", "v": […]}`; errors:
   `{"$opngw": "error", "name", "message"}`.
@@ -580,13 +735,75 @@ impl DurableObject for ChatRoom {
 }
 ```
 
+```cs example
+using System.Web;
+using Opngw.Sdk;
+using Opngw.Sdk.Objects;
+
+public sealed class ChatRoom(State ctx, Env env) : DurableObject(ctx, env)
+{
+    public override async Task<Response> FetchAsync(Request request, CancellationToken ct)
+    {
+        var user = HttpUtility.ParseQueryString(new Uri(request.Url).Query)["user"] ?? "guest";
+        var ws = Ctx.AcceptWebSocket(request, "room");
+        await ws.SerializeAttachmentAsync(new Dictionary<string, string> { ["user"] = user }, ct);
+        return Response.Empty(101); // ignored: the event answers 101
+    }
+
+    public override async Task WebSocketMessageAsync(ObjectWebSocket ws, object message, CancellationToken ct)
+    {
+        var user = ws.DeserializeAttachment<Dictionary<string, string>>()?["user"];
+        foreach (var peer in await Ctx.GetWebSocketsAsync("room", ct))
+        {
+            await peer.SendAsync($"{user}: {message}", ct);
+        }
+    }
+
+    public override Task WebSocketCloseAsync(ObjectWebSocket ws, int code, string reason, bool wasClean, CancellationToken ct) =>
+        ws.CloseAsync(code, "bye", ct);
+}
+```
+
+```java example
+public class ChatRoom extends DurableObject {
+  record Who(String user) {}
+
+  public ChatRoom(State ctx, Env env) {
+    super(ctx, env);
+  }
+
+  @Override
+  public Response fetch(Request request) {
+    String query = URI.create(request.url()).getQuery(); // user=ada
+    String user = query != null && query.startsWith("user=") ? query.substring(5) : "guest";
+    WebSocket ws = ctx.acceptWebSocket(request, "room");
+    ws.serializeAttachment(new Who(user));
+    return Response.empty(); // ignored: the event answers 101
+  }
+
+  @Override
+  public void webSocketMessage(WebSocket ws, String message) {
+    Who who = ws.deserializeAttachment(Who.class);
+    for (WebSocket peer : ctx.getWebSockets("room")) {
+      peer.send(who.user() + ": " + message);
+    }
+  }
+
+  @Override
+  public void webSocketClose(WebSocket ws, int code, String reason, boolean wasClean) {
+    ws.close(code, "bye");
+  }
+}
+```
+
 - **In an isolate** workerd's way stays: create a `new WebSocketPair()`, accept its server end
   with `this.ctx.acceptWebSocket(server, ["room"])` and return
   `new Response(null, { status: 101, webSocket: client })`, with `DurableObject` from
   `@opngw/sdk/workers` (or `cloudflare:workers`).
 - A caller passes the client's WebSocket on with `stub.fetch(request)`; each SDK has the helper
   for its server stack (Node's `upgrade` event, Go's `http.Handler`, Python ASGI, Rust's hyper
-  upgrade).
+  upgrade, C#'s `stub.ForwardWebSocketAsync` for an ASP.NET Core socket, Java's
+  `stub.forwardWebSocket` with the socket of any server stack as a `WebSocketPeer`).
 - `setWebSocketAutoResponse(request, response)` answers a fixed message (a ping) without waking
   the object; `getWebSocketAutoResponseTimestamp(ws)` says when it last did.
 - Open WebSockets count as activity: an environment with connected clients does not
@@ -596,21 +813,23 @@ impl DurableObject for ChatRoom {
 
 The same functions in every language, each in its own spelling (TypeScript's names below; Go
 `Get`, `Put`, `SQL.Exec`, …; Python and Rust `get`, `put`, `sql.exec`, `delete_all`,
-`set_alarm`, …):
+`set_alarm`, …; C# `Get<T>`, `Put`, `Sql.Exec`, `DeleteAll`, `SetAlarm`, …; Java `get`, `put`,
+`sql().exec`, `deleteAll`, `setAlarm`, …):
 
 | Area | Functions |
 |---|---|
 | Key-value | `get(key)`, `get(keys)` (a map of the keys found), `put(key, value)`, `put(entries)`, `delete(key)` (whether it existed), `delete(keys)` (how many), `deleteAll()`, `list({ start, startAfter, end, prefix, reverse, limit })` in key order |
 | SQL | `sql.exec(query, ...bindings)` → a cursor with `toArray()`, `one()`, `raw()`, `columnNames`, `rowsRead`, `rowsWritten`, iteration; `sql.databaseSize`. One statement per call |
-| Transactions | `transactionSync(fn)` (Go `Transaction(func) error`, Python `with storage.transaction():`, Rust `transaction(\|tx\| …)`), TypeScript's `transaction(async fn)`; rolled back when the function throws |
+| Transactions | `transactionSync(fn)` (Go `Transaction(func) error`, Python `with storage.transaction():`, Rust `transaction(\|tx\| …)`, C# `Transaction(fn)` and `TransactionAsync(fn)`, Java `transaction(fn)`), TypeScript's `transaction(async fn)`; rolled back when the function throws |
 | Alarms | `getAlarm()`, `setAlarm(time)`, `deleteAlarm()` |
 | Durability | `sync()` returns at once: writes are committed when they return |
 
 - **Synchronous everywhere.** TypeScript keeps workerd's shape, in isolates and on Node: `get`,
   `put`, `delete`, `deleteAll`, `list`, `getAlarm`, `setAlarm` and `deleteAlarm` return promises
   that are already settled when they return (the work is done synchronously), `sql.exec` and
-  `transactionSync` are synchronous, and `transaction(async fn)` is async. Go, Python and Rust
-  call storage synchronously (Rust's `ctx.storage()` methods are not `async`).
+  `transactionSync` are synchronous, and `transaction(async fn)` is async. Go, Python, Rust, C#
+  and Java call storage synchronously (Rust's `ctx.storage()` methods are not `async`, C#'s
+  storage calls return no `Task`).
 - Keys are at most 2 KiB, values at most 2 MiB. Key-value values in class hosts are stored as the
   JSON of [Values between languages](#values-between-languages).
 - Tables starting with `_cf_` belong to the runtime; SQL on them is refused.
