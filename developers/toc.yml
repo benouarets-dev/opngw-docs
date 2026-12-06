@@ -45,6 +45,8 @@ items:
         href: durable-objects.md
       - name: Vector search
         href: vectorize.md
+      - name: Analytics Engine
+        href: analytics-engine.md
       - name: Browser Run
         href: browser.md
       - name: Images

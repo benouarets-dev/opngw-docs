@@ -46,7 +46,7 @@ without Vite needs a `wrangler.jsonc` (diagnostic [`cloudflare_config_ts`](#clou
 | `version_metadata` | `{ id, tag, timestamp }`: the deployment's id and creation time, tag empty |
 | `ratelimits` | `limit({ key })` → `{ success }`: `simple.limit` per `simple.period` (10 or 60 s) and key, counted per isolate as Cloudflare counts per location |
 | `secrets_store_secrets` | the application secret named `secret_name`; `await env.X.get()` answers it |
-| `analytics_engine_datasets` | a SQLite database `analytics-<dataset>` with a table `<dataset>` in Analytics Engine's columns (`timestamp`, `index1`, `blob1`…`blob20`, `double1`…`double20`, `_sample_interval`); `writeDataPoint` appends after the response |
+| `analytics_engine_datasets` | a `kind: analytics_engine` resource named after the dataset with the binding's name: `writeDataPoint` with Cloudflare's limits into the tenant's dataset, queried with Cloudflare's SQL API ([Analytics Engine](../developers/analytics-engine.md)) |
 | `mtls_certificates` | fetches present the certificate of the secrets `<BINDING>_MTLS_CERT` and `<BINDING>_MTLS_KEY` (PEM chain and key) |
 | `send_email` (`name`, `destination_address`, `allowed_destination_addresses`, `allowed_sender_addresses`) | `kind: email` resource named after `name`, the address fields as they are (opngw's email binding) |
 | `stream` (`binding`) | `kind: stream` resource named `stream` with the binding's name: the tenant's Stream videos through the binding ([Stream](../developers/stream.md#bindings)) |

@@ -181,6 +181,17 @@ resources:
   jobs: { kind: queue }
 ```
 
+## Analytics Engine datasets
+
+A `kind: analytics_engine` resource writes data points into a dataset of the tenant with
+`writeDataPoint`, queried with Cloudflare's SQL API: see [Analytics Engine](analytics-engine.md)
+([ADR-0140](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0140-analytics-engine.md)).
+
+```yaml
+resources:
+  events: { kind: analytics_engine, binding: EVENTS, dataset: page_views }
+```
+
 ## Workflows
 
 A `kind: workflow` resource starts and steers instances of a workflow component of the same

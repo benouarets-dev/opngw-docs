@@ -616,6 +616,18 @@ bound to port 53 on all addresses conflicts with it. For the platform view (node
 `--platform-listen <its opngw address>:53`. Runners need agent 0.1.6 or later (`OPNGW_DNS_CONTAINER`,
 `OPNGW_DNS_DIR`).
 
+## Analytics Engine
+
+Every tenant's [Analytics Engine](../developers/analytics-engine.md) datasets live in one SQLite
+database on the database nodes (hidden from the database list). The control plane deletes data
+points older than `retention_days` every hour, in steps of 50,000 rows.
+
+```toml title="control.toml"
+[analytics_engine]
+retention_days = 92          # 1–3650; Cloudflare keeps three months
+max_bytes = 10737418240      # size limit of each tenant's analytics database (at least 16 MiB)
+```
+
 ## Staged rollouts
 
 ```toml title="control.toml"
