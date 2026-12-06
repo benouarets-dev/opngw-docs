@@ -87,12 +87,35 @@ Variables and secrets come from `.dev.vars` (dotenv, by variable or secret name)
 
 `--remote` sends binding calls to a real environment of your application through the installation
 you're signed in to (or `OPNGW_TOKEN` in CI); Durable Objects stay local. `--remote-env` picks the
-environment (default: `--env`, else the first non-production one; production only when named), and
-`--app` the application when the directory isn't linked.
+environment (default: `--env`, else the first non-production one), and `--app` the application
+when the directory isn't linked. Production is used only when you name it with
+`--remote-env production`; `--env production` alone is refused.
 
-> [!NOTE]
-> The installation side of `--remote` ships with v0.2.0; until then the command reports
-> `501 not_supported`.
+```sh
+opngw dev --remote                       # the first environment other than production
+opngw dev --remote --remote-env staging
+```
+
+Each call goes through the installation to the runner of the environment's live deployment, and
+from there to the environment's bindings proxy, which holds the credentials — your machine never
+sees a password, key or token of the environment. You need the permission to deploy the
+application, and every call is recorded in the audit log (`application.binding_call`: binding,
+method, status, no data).
+
+- Durable Objects, their containers and the PostgreSQL accessor stay local (`501 not_supported`
+  for the accessor: its connection values are the environment's, for its own network).
+- Request and answer bodies have at most 4 MiB each; a call takes at most two minutes.
+- Errors keep the bindings RPC's form with the code in the `x-opngw-error` header:
+
+| Code | Status | Meaning |
+|---|---|---|
+| `not_deployed` | 409 | The environment has no live deployment. |
+| `not_bound` | 409 | The environment's bindings haven't reached its runner yet. |
+| `runner_unavailable` | 503 | The runner isn't connected, or its agent predates `--remote`. |
+| `production_not_named` | 403 | Production without `--remote-env production`. |
+| `timeout` | 504 | The binding didn't answer in time. |
+| `too_large` | 413 / 502 | A body over 4 MiB. |
+| `not_supported` | 501 | An installation without `--remote` (before v0.2.0), or a call that stays local. |
 
 ## workerd
 

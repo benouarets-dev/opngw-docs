@@ -395,7 +395,7 @@ opngw dev [OPTIONS]
 | `--offline [<OFFLINE>]` | Never download: workerd must be in the cache or given with --workerd (env `OPNGW_OFFLINE`) [default: false] [possible values: true, false] |
 | `--no-watch` | Do not restart components when files change |
 | `--remote` | Use the bindings of a real environment (through the installation) instead of local ones |
-| `--remote-env <ENV>` | The environment --remote uses (default: --env, else the manifest's first environment other than production) |
+| `--remote-env <ENV>` | The environment --remote uses (default: --env, else the manifest's first environment other than production); production only when named here |
 | `--app <APP>` | Application name or id for --remote instead of the link |
 | `--json` | Print one JSON object per line |
 
