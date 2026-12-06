@@ -307,5 +307,21 @@ If a node fails, writes and listings of the buckets it led pause until another r
 `503 ServiceUnavailable` may still take effect later; retry it, as S3 SDKs do on their own. An
 unfinished multipart upload can be lost in such a takeover (`NoSuchUpload`); start it again.
 
-`GET /api/v1/tenants/{tenant}/storage/buckets/{name}/replication` shows a bucket's replicas and
-whether they are in sync.
+### Replication of a bucket
+
+The bucket's **Replication** tab (**Storage → bucket → Replication**) shows where the bucket is
+kept, also available as `GET /api/v1/tenants/{tenant}/storage/buckets/{name}/replication`:
+
+- **Status:** `replicated` (as many replicas as the replication factor asks for, all holding the
+  data and in sync), `degraded` (the bucket is served, but it has fewer replicas, or one is still
+  copying or behind; repair catches up on its own), `unavailable` (the primary does not serve right
+  now; another replica takes over after the failover delay) or `unplaced`.
+- **Unplaced** means that no storage node with replication runs yet: a single node serves the
+  bucket without copies. The bucket gets its replicas once replicating storage nodes join.
+- **Replication factor:** how many replicas the installation asks for (three by default).
+- **Epoch:** a counter that increases whenever the bucket's primary changes.
+- **Replicas**, the primary first: the storage node, its role (primary or follower), whether it
+  holds the data (**Ready**) or is a replacement still copying it (**Filling**), whether it is in
+  sync, and when it last reported.
+
+A bucket the API answers `404` for shows "This bucket is not replicated."

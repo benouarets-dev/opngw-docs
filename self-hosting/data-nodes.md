@@ -130,7 +130,15 @@ How it behaves:
 `GET /api/v1/storage/replication` shows each bucket's replicas:
 `replicated`, `degraded` (fewer replicas than asked, or one copying or behind), `unavailable` (no
 primary serves) or `unplaced` (no storage node replicates yet). Tenants see their buckets' state
-under `GET /api/v1/tenants/{tenant}/storage/buckets/{name}/replication`. Background and the exact
+under `GET /api/v1/tenants/{tenant}/storage/buckets/{name}/replication`.
+
+In the platform console, **Infrastructure → Storage replication** lists every bucket by name, the
+platform's backup buckets marked **Platform backup**: its owner, status, replication factor, how
+many replicas are ready and in sync, and the epoch (which increases with every primary change). The
+list is paged (`?page=`). A tenant sees the same for a single bucket on its **Replication** tab in
+the tenant console.
+
+Background and the exact
 consistency statement:
 [ADR-0139](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0139-object-storage-replication.md).
 
