@@ -76,6 +76,12 @@ file, the same signing key, vault key and sync CA files (ADR-0151):
 - PostgreSQL itself must be highly available for the control plane to be; use your provider's
   managed PostgreSQL or your own replication.
 
+With Docker Compose, `deploy/compose/ha/` in the opngw repository runs two instances
+(`control-1`, `control-2`) on one PostgreSQL service: both share the volume with the keys
+`control-1` creates at its first start, so `control-2` starts once `control-1` is healthy. The
+health check is `opngw-control --config /etc/opngw/control.toml ready`, which exits 0 when the
+instance answers `/readyz` (the database is reachable).
+
 SQLite installations run exactly one instance; a second instance on the same file never gets the
 lease and runs no jobs.
 
