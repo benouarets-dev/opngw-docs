@@ -1,7 +1,7 @@
 ---
 title: CLI commands
 description: Every command and option of the opngw command line tool.
-updated: 2026-12-05
+updated: 2026-12-06
 audience: developers
 tags: [reference, cli, commands]
 ---
@@ -374,6 +374,31 @@ opngw link [OPTIONS]
 | `-y, --yes` | Do not ask: link the application of `./opngw.yaml` (or the Wrangler file), creating it if needed |
 | `--json` | Print the link as JSON |
 
+## opngw dev
+
+Run the application of this directory locally, like `wrangler dev`, without Docker: isolates in workerd, other components as processes, local bindings, a gateway on :8787 and live reload (opngw ADR-0124)
+
+```text
+opngw dev [OPTIONS]
+```
+
+| Option | Description |
+| --- | --- |
+| `--port <PORT>` | Port of the local gateway (env `OPNGW_DEV_PORT`) [default: 8787] |
+| `--ip <IP>` | Address the local gateway listens on [default: 127.0.0.1] |
+| `-e, --env <ENVIRONMENT>` | Environment of the manifest whose overrides apply; also `OPNGW_ENVIRONMENT` (default `dev`) |
+| `--var <KEY=VALUE>` | A variable or secret value as KEY=VALUE (repeatable); wins over `.dev.vars` |
+| `--persist-to <DIR>` | Directory of the local state: bindings, Durable Objects, builds, captured email [default: .opngw/dev] |
+| `--workerd <PATH>` | workerd binary to run instead of the pinned release (env `OPNGW_WORKERD`) |
+| `--workerd-cache <DIR>` | Cache directory of the downloaded workerd (default: the user's cache directory) (env `OPNGW_WORKERD_CACHE`) |
+| `--npm-registry <URL>` | npm registry workerd is downloaded from (default `npm_config_registry`, else <https://registry.npmjs.org>) (env `OPNGW_NPM_REGISTRY`) |
+| `--offline [<OFFLINE>]` | Never download: workerd must be in the cache or given with --workerd (env `OPNGW_OFFLINE`) [default: false] [possible values: true, false] |
+| `--no-watch` | Do not restart components when files change |
+| `--remote` | Use the bindings of a real environment (through the installation) instead of local ones |
+| `--remote-env <ENV>` | The environment --remote uses (default: --env, else the manifest's first environment other than production) |
+| `--app <APP>` | Application name or id for --remote instead of the link |
+| `--json` | Print one JSON object per line |
+
 ## opngw unlink
 
 Remove the link of this directory
@@ -384,7 +409,7 @@ opngw unlink [OPTIONS]
 
 ## opngw deploy
 
-Deploy the linked application; a changed `./opngw.yaml` is stored first. A Workers project without `opngw.yaml` is translated from its Wrangler file (nothing is written)
+Deploy the linked application; a changed `./opngw.yaml` is stored first. A Workers project without `opngw.yaml` is translated from its Wrangler file (nothing is written). Management access that needs approval prints a link and a code and waits for the decision (with `--json`: prints the approvals and exits non-zero)
 
 ```text
 opngw deploy [OPTIONS]
@@ -435,8 +460,7 @@ opngw logs [OPTIONS]
 
 ## opngw environments
 
-Environments and pull request previews of the linked application, with branch, newest deployment
-and address (opngw ADR-0100). Alias: `opngw envs`.
+Environments and pull request previews of the linked application, with branch, newest deployment and address (opngw ADR-0100)
 
 ```text
 opngw environments [OPTIONS]
@@ -583,3 +607,326 @@ opngw storage rm [OPTIONS] <PATH>
 | Argument | Description |
 | --- | --- |
 | `<PATH>` | `<bucket>/<key>` or `s3://<bucket>/<key>` |
+
+## opngw email
+
+Email Service: domain onboarding (opngw ADR-0133), sending domains and messages, like `wrangler email` (opngw ADR-0117)
+
+```text
+opngw email [OPTIONS] <COMMAND>
+```
+
+| Command | Description |
+| --- | --- |
+| `opngw email sending` | Sending domains and messages, like `wrangler email sending` |
+| `opngw email domains` | Onboard domains for sending, routing or both in one flow (opngw ADR-0133) |
+
+### opngw email sending
+
+Sending domains and messages, like `wrangler email sending`
+
+```text
+opngw email sending [OPTIONS] <COMMAND>
+```
+
+| Command | Description |
+| --- | --- |
+| `opngw email sending enable` | Enable sending for a domain: add it to the tenant (or turn sending on again) and print the DNS records to create |
+| `opngw email sending verify` | Check the DNS records of a domain now; sending starts once the required ones are found |
+| `opngw email sending disable` | Disable sending for a domain: messages from it are refused until `enable`; the domain, its key and records stay |
+| `opngw email sending status` | Settings and state of a sending domain (wrangler's `settings`) [alias: settings] |
+| `opngw email sending dns` | DNS records of a sending domain with the result of the last check (wrangler's `dns get`) |
+| `opngw email sending list` | Sending domains of the tenant [alias: ls] |
+| `opngw email sending send` | Send a message built from its parts |
+| `opngw email sending send-raw` | Send a raw MIME message |
+
+#### opngw email sending enable
+
+Enable sending for a domain: add it to the tenant (or turn sending on again) and print the DNS records to create
+
+```text
+opngw email sending enable [OPTIONS] <DOMAIN>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DOMAIN>` | Domain to send from, e.g. `example.com` or `mail.example.com` |
+
+| Option | Description |
+| --- | --- |
+| `--zone <ZONE>` | DNS zone the domain is in when it is a subdomain, e.g. `example.com` for `mail.example.com` (default: the domain itself) |
+| `--verify` | Check the DNS records right away |
+| `--json` | Print the domain as JSON |
+
+#### opngw email sending verify
+
+Check the DNS records of a domain now; sending starts once the required ones are found
+
+```text
+opngw email sending verify [OPTIONS] <DOMAIN>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DOMAIN>` | Sending domain |
+
+| Option | Description |
+| --- | --- |
+| `--json` | Print the domain as JSON |
+
+#### opngw email sending disable
+
+Disable sending for a domain: messages from it are refused until `enable`; the domain, its key and records stay
+
+```text
+opngw email sending disable [OPTIONS] <DOMAIN>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DOMAIN>` | Sending domain |
+
+| Option | Description |
+| --- | --- |
+| `-y, --force` | Do not ask [alias: --yes] |
+| `--json` | Print the domain as JSON |
+
+#### opngw email sending status
+
+Settings and state of a sending domain (wrangler's `settings`)
+
+```text
+opngw email sending status [OPTIONS] <DOMAIN>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DOMAIN>` | Sending domain |
+
+| Option | Description |
+| --- | --- |
+| `--drop-suppressed-recipients <DROP_SUPPRESSED_RECIPIENTS>` |  Drop suppressed recipients and send to the rest (`on`), or fail the message (`off`, the default) [possible values: on, off] |
+| `--json` |  Print the domain as JSON |
+
+#### opngw email sending dns
+
+DNS records of a sending domain with the result of the last check (wrangler's `dns get`)
+
+```text
+opngw email sending dns [OPTIONS] <DOMAIN>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DOMAIN>` | Sending domain |
+
+| Option | Description |
+| --- | --- |
+| `--json` | Print the records as JSON |
+
+#### opngw email sending list
+
+Sending domains of the tenant
+
+```text
+opngw email sending list [OPTIONS]
+```
+
+| Option | Description |
+| --- | --- |
+| `--json` | One JSON object per line |
+
+#### opngw email sending send
+
+Send a message built from its parts
+
+```text
+opngw email sending send [OPTIONS] --from <FROM> --to <TO> --subject <SUBJECT> <--text <TEXT>|--html <HTML>>
+```
+
+| Option | Description |
+| --- | --- |
+| `--from <FROM>` | Sender address |
+| `--to <TO>` | Recipient address; repeat for more |
+| `--subject <SUBJECT>` | Subject line |
+| `--text <TEXT>` | Plain text body |
+| `--html <HTML>` | HTML body |
+| `--cc <CC>` | Cc address; repeat for more |
+| `--bcc <BCC>` | Bcc address; repeat for more |
+| `--reply-to <REPLY_TO>` | Reply-to address |
+| `--from-name <FROM_NAME>` | Display name of the sender |
+| `--reply-to-name <REPLY_TO_NAME>` | Display name of the reply-to address |
+| `--header <HEADERS>` | Header as `Name:Value`; repeat for more |
+| `--attachment <ATTACHMENTS>` | File to attach; repeat for more |
+| `--json` | Print the result as JSON |
+
+#### opngw email sending send-raw
+
+Send a raw MIME message
+
+```text
+opngw email sending send-raw [OPTIONS] --from <FROM> --to <TO>
+```
+
+| Option | Description |
+| --- | --- |
+| `--from <FROM>` | Sender address (envelope) |
+| `--to <TO>` | Recipient address (envelope); repeat for more |
+| `--mime <MIME>` | The MIME message itself |
+| `--mime-file <MIME_FILE>` | File with the MIME message |
+| `--json` | Print the result as JSON |
+
+### opngw email domains
+
+Onboard domains for sending, routing or both in one flow (opngw ADR-0133)
+
+```text
+opngw email domains [OPTIONS] <COMMAND>
+```
+
+| Command | Description |
+| --- | --- |
+| `opngw email domains enable` | Onboard a domain: add it, create its DNS records through a DNS provider (or print them to create by hand) and optionally verify. Safe to run again; existing mail records of the zone (Microsoft 365, Exchange, …) are never changed |
+| `opngw email domains verify` | Verify a domain once for sending and routing; routing turns on when it is verified |
+| `opngw email domains status` | Steps, DNS records and state of a domain's onboarding |
+
+#### opngw email domains enable
+
+Onboard a domain: add it, create its DNS records through a DNS provider (or print them to create by hand) and optionally verify. Safe to run again; existing mail records of the zone (Microsoft 365, Exchange, …) are never changed
+
+```text
+opngw email domains enable [OPTIONS] <DOMAIN>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DOMAIN>` | The domain, e.g. `example.com` or `mail.example.com` |
+
+| Option | Description |
+| --- | --- |
+| `--zone <ZONE>` |  DNS zone the domain is in when it is a subdomain (default: the domain itself) |
+| `--purpose <PURPOSE>` |  What the domain is for (default: `sending`, or what it has) [possible values: sending, routing, both] |
+| `--dns <DNS>` |  `auto` creates the records through a DNS provider of the tenant, `manual` prints them (default: `auto` with `--provider` or when the domain uses one, else `manual`) [possible values: auto, manual] |
+| `--provider <PROVIDER>` |  DNS provider id for `--dns auto` (default: the tenant's only one) |
+| `--routing-subdomain <ROUTING_SUBDOMAIN>` |  Receive at `<label>.<domain>` instead of the domain itself, e.g. next to Microsoft 365 |
+| `--takeover-apex` |  Receive at a name whose MX records point at another provider (you replace them) |
+| `--verify` |  Verify right away |
+| `--json` |  Print the onboarding as JSON |
+
+#### opngw email domains verify
+
+Verify a domain once for sending and routing; routing turns on when it is verified
+
+```text
+opngw email domains verify [OPTIONS] <DOMAIN>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DOMAIN>` | The domain |
+
+| Option | Description |
+| --- | --- |
+| `--json` | Print the onboarding as JSON |
+
+#### opngw email domains status
+
+Steps, DNS records and state of a domain's onboarding
+
+```text
+opngw email domains status [OPTIONS] <DOMAIN>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DOMAIN>` | The domain |
+
+| Option | Description |
+| --- | --- |
+| `--json` | Print the onboarding as JSON |
+
+## opngw grants
+
+Management access of applications (opngw ADR-0138): approve or deny what a deployment asks for, rotate or revoke a grant's token
+
+```text
+opngw grants [OPTIONS] <COMMAND>
+```
+
+| Command | Description |
+| --- | --- |
+| `opngw grants ls` | Management access of the tenant's applications (opngw ADR-0138); the pending requests unless `--all` [alias: list] |
+| `opngw grants approve` | Approve a pending request (by its code `ABCD-EFGH` or the grant's id); the deployment that waits on it starts. Needs a person's login (`opngw login`), not a token |
+| `opngw grants deny` | Deny a pending request (by its code or the grant's id); an earlier approval stays |
+| `opngw grants rotate` | Issue a new token and redeploy the environment with it; the old one works 10 more minutes |
+| `opngw grants revoke` | Revoke a grant: its token stops working and the next deployment asks again [alias: rm] |
+
+### opngw grants ls
+
+Management access of the tenant's applications (opngw ADR-0138); the pending requests unless `--all`
+
+```text
+opngw grants ls [OPTIONS]
+```
+
+| Option | Description |
+| --- | --- |
+| `--all` | Every grant: approved and denied ones too |
+| `--app <APP>` | Only this application (name or id) |
+| `--json` | Print the API's answer as JSON |
+
+### opngw grants approve
+
+Approve a pending request (by its code `ABCD-EFGH` or the grant's id); the deployment that waits on it starts. Needs a person's login (`opngw login`), not a token
+
+```text
+opngw grants approve [OPTIONS] <GRANT>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<GRANT>` | Code `ABCD-EFGH` or grant id |
+
+### opngw grants deny
+
+Deny a pending request (by its code or the grant's id); an earlier approval stays
+
+```text
+opngw grants deny [OPTIONS] <GRANT>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<GRANT>` | Code `ABCD-EFGH` or grant id |
+
+### opngw grants rotate
+
+Issue a new token and redeploy the environment with it; the old one works 10 more minutes
+
+```text
+opngw grants rotate [OPTIONS] <ID>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<ID>` | Grant id |
+
+| Option | Description |
+| --- | --- |
+| `-y, --yes` | Do not ask |
+
+### opngw grants revoke
+
+Revoke a grant: its token stops working and the next deployment asks again
+
+```text
+opngw grants revoke [OPTIONS] <ID>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<ID>` | Grant id |
+
+| Option | Description |
+| --- | --- |
+| `-y, --yes` | Do not ask |
