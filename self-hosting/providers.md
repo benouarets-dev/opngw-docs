@@ -27,7 +27,10 @@ provider, credentials, settings and review.
 
 ## Provisioning jobs
 
-A provisioning job creates one node. Request nodes with the platform API (provider, role
+A provisioning job creates one node. In the platform console, **Infrastructure → Deployments →
+Deploy nodes** asks for provider, role, location, size, region and count and then shows each
+node's progress; **Drain and remove** takes a node away again. Or request nodes with the platform
+API (provider, role
 `gateway`, `edge` or `runner`, region, location, size and a count of 1–20):
 
 ```sh
