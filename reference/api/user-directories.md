@@ -33,7 +33,7 @@ management API; see the [API overview](index.md) for authentication and versions
 | `DELETE` | `/api/v1/tenants/{tenant}/realms/{realm}/clients/{client}` | Deletes an application; its refresh tokens end. |
 | `PUT` | `/api/v1/tenants/{tenant}/realms/{realm}/clients/{client}/branding` | Changes the look of the sign-in pages for one application. |
 | `POST` | `/api/v1/tenants/{tenant}/realms/{realm}/clients/{client}/secret` | Replaces the secret of an application at once. |
-| `GET` | `/api/v1/tenants/{tenant}/realms/{realm}/groups` | Names of the groups in a directory. |
+| `GET` | `/api/v1/tenants/{tenant}/realms/{realm}/groups` | Names of the groups in a directory; with `details=true` each with `managed_by`. |
 | `POST` | `/api/v1/tenants/{tenant}/realms/{realm}/groups` | Creates an empty group. |
 | `DELETE` | `/api/v1/tenants/{tenant}/realms/{realm}/groups/{group}` | Deletes a group and its memberships. |
 | `GET` | `/api/v1/tenants/{tenant}/realms/{realm}/invitations` | Open invitations. |
