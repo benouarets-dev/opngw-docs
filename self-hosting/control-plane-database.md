@@ -76,7 +76,16 @@ file, the same signing key, vault key and sync CA files (ADR-0151):
 - PostgreSQL itself must be highly available for the control plane to be; use your provider's
   managed PostgreSQL or your own replication.
 
-With Docker Compose, `deploy/compose/ha/` in the opngw repository runs two instances
+With `install.sh`, `--postgres` (bundled `postgres:17`) or `--database-url postgres://…` moves the
+control plane database to PostgreSQL and `--control-replicas 2` adds `control-2`: it shares the
+configuration and the key volume, publishes no host ports and answers under the name `control`
+next to `control-1`, so gateways, nodes and the bindings proxy reach whichever instance runs.
+The consoles and the login service stay with `control-1`. The settings are kept in `.env` for
+`./install.sh --update`; the generated `.opngw/compose.control.yml` holds the extra services.
+Moving an existing installation: stop it, run the copy (see above) with `--migrate-to`, then run
+`install.sh` again with the new flags.
+
+Without `install.sh`, `deploy/compose/ha/` in the opngw repository runs two instances
 (`control-1`, `control-2`) on one PostgreSQL service: both share the volume with the keys
 `control-1` creates at its first start, so `control-2` starts once `control-1` is healthy. The
 health check is `opngw-control --config /etc/opngw/control.toml ready`, which exits 0 when the

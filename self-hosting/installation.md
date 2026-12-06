@@ -123,6 +123,9 @@ Point these names at the server before you run the installer, so that certificat
 | `--internal-acme-bind <ip:port>` | `127.0.0.1:8446` | Host address of the own directory; a LAN address lets other clients use it |
 | `--technitium-urls <list>` | none | Technitium DNS Servers tenants may use as DNS provider, comma separated base URLs (`[dns.technitium] allowed_urls`, see [Configuration](configuration.md#technitium-dns-servers)) |
 | `--trusted-domains <list>` | none | Domain suffixes verified without a TXT record, comma separated (lab and private installations; `[domains] trusted_suffixes`, see [Configuration](configuration.md#trusted-domains)) |
+| `--database-url <url>` | SQLite | Control plane database on an external PostgreSQL 14+ (`postgres://user:password@host:5432/db`), see [Control plane database](control-plane-database.md) |
+| `--postgres` | off | Control plane database on a bundled `postgres:17` service; the password is generated into `.env` (`OPNGW_POSTGRES_PASSWORD`). A single PostgreSQL instance: for high availability use `--database-url` with a replicated PostgreSQL |
+| `--control-replicas <n>` | 1 | Control plane instances `control`, `control-2` … (more than one needs `--database-url` or `--postgres`); one runs the background jobs, the others take over within about 20 seconds |
 | `--no-console-letsencrypt`, `--no-platform-letsencrypt` | off | Keep a console off the gateway, bound to a local address (for example behind a VPN) |
 | `--console-bind`, `--platform-bind` | `127.0.0.1:3000`, `127.0.0.1:3001` | Local addresses of the consoles |
 | `--sync-host <host>` | `control.<domain>` | Name or IP under which other nodes reach the sync API |
