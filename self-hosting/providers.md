@@ -1,9 +1,9 @@
 ---
 title: Infrastructure providers
-description: Store provider credentials and read provider catalogs for Hetzner Cloud and Proxmox VE in the platform console, and set up a Technitium DNS Server as a tenant DNS provider.
+description: Store provider credentials and read provider catalogs for Hetzner Cloud and Proxmox VE, run nodes as containers with the local Docker provider, and set up a Technitium DNS Server as a tenant DNS provider.
 updated: 2026-12-05
 audience: operators
-tags: [providers, hetzner, proxmox, infrastructure, dns, technitium]
+tags: [providers, hetzner, proxmox, docker, infrastructure, dns, technitium]
 ---
 
 Infrastructure providers let the platform manage machines for an installation. Today you can store
@@ -35,6 +35,40 @@ Store a JSON secret:
 
 The catalog reads locations, server types, system images and project networks from the Hetzner
 Cloud API. Network selections save the numeric network ID.
+
+## Docker (local socket)
+
+The Docker provider runs gateways, edges and runners as containers on the Docker Engine of the
+control plane host. It is single-host, so it suits labs and small installations. It needs no
+credentials.
+
+> [!WARNING]
+> The control plane talks to the Docker socket, and access to it is root on the host. Only enable
+> it on a host you dedicate to opngw.
+
+1. Give the control plane the socket:
+
+   ```sh
+   docker compose -f docker-compose.yml -f docker-compose.docker-provider.yml up -d
+   ```
+
+2. Add a provider of kind **Docker** in the platform console. Its settings:
+
+   | Setting | Meaning | Default |
+   | --- | --- | --- |
+   | `socket_path` | Docker socket | `/var/run/docker.sock` |
+   | `network` | Docker network the node containers join | `opngw_opngw` (the compose network) |
+   | `allow_runner` | allow runner containers, which get the Docker socket themselves | `false` |
+   | `docker_gid` | group of the socket for runner containers | none |
+   | `images` | node images per role, e.g. `{"gateway": "opngw/gateway:local"}` | the release images |
+   | `sync_endpoint` | sync API the nodes connect to | `https://control:8444` |
+
+Each node is one container `opngw-node-<name>` with a volume of the same name for its state. The
+containers run like the compose services: read-only root file system, no capabilities,
+`no-new-privileges`, restart `unless-stopped`. Sizes are `small` (512 MiB, 0.5 CPU), `medium`
+(1 GiB, 1 CPU) and `large` (2 GiB, 2 CPU); the only location is `local`. No ports are published:
+the nodes reach the control plane and each other over the Docker network. opngw only lists and
+removes containers labelled `com.opngw.resource`.
 
 ## Proxmox VE
 
