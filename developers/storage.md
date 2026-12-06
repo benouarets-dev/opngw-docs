@@ -223,3 +223,19 @@ An operator can limit what each tenant keeps in its buckets (objects and the par
 multipart uploads together). A write that would pass the limit is refused with
 `403 QuotaExceeded`; replacing an object counts only the difference, and deleting objects makes
 room again. Multipart uploads that nobody completes are removed after a week.
+
+## Durability and consistency
+
+Where the installation runs several storage nodes, each bucket is kept on several of them (three by
+default) in your tenant's region. A write is acknowledged once a majority of these replicas has it,
+so losing one node loses no acknowledged write. After a successful write, every read of the bucket
+sees it (or something newer), like on S3 and R2: reading an object you just wrote returns it, and
+listings include it.
+
+If a node fails, writes and listings of the buckets it led pause until another replica takes over
+(about half a minute); single-object reads keep working. A write that fails with
+`503 ServiceUnavailable` may still take effect later; retry it, as S3 SDKs do on their own. An
+unfinished multipart upload can be lost in such a takeover (`NoSuchUpload`); start it again.
+
+`GET /api/v1/tenants/{tenant}/storage/buckets/{name}/replication` shows a bucket's replicas and
+whether they are in sync.

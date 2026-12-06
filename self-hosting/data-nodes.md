@@ -1,9 +1,9 @@
 ---
 title: Data nodes
 description: Run storage nodes, database nodes and the organizations' image registry, with install.sh or on other hosts, and configure quotas and backups.
-updated: 2026-12-05
+updated: 2026-12-06
 audience: operators
-tags: [storage, databases, registry, nodes, backups, quotas]
+tags: [storage, databases, registry, nodes, backups, quotas, replication]
 ---
 
 Data services keep tenant data on dedicated nodes: **storage nodes** serve S3-compatible object
@@ -63,8 +63,8 @@ The platform routes allow large requests:
 ## A storage node on another host
 
 > [!WARNING]
-> Until replication arrives, run **one** storage node per installation. Every storage node receives
-> all buckets, but each keeps its own data, so two nodes behind one endpoint would split it.
+> Several storage nodes need replication (below): every node started with `--advertise-url`. A node
+> without it keeps its own data, so two such nodes behind one endpoint would split it.
 
 1. In the platform console open **Nodes → Setup keys** and create a key with the role **Storage**.
 2. On the host, start the node with the key; it enrolls on the first start:
@@ -86,6 +86,53 @@ the node answers requests once the control plane has sent them again.
 `--listen` should be a private address. The S3 API speaks plain HTTP and is meant to be reached
 through the gateway or from the private network. Background:
 [ADR-0061](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0061-storage-nodes-buckets-and-access-keys.md).
+
+### Replication
+
+With more than one storage node, every bucket is kept on several nodes of its region (the tenant's
+region; platform buckets and tenants without a region use the nodes without one). Start each node
+with the URL the other storage nodes reach it at:
+
+```sh
+opngw-agent storage … \
+  --listen 10.0.0.7:9000 \
+  --advertise-url http://10.0.0.7:9000 \
+  --replication-listen 10.0.0.7:9001
+```
+
+The nodes talk to each other on the replication port (default: the listen address with port 9001;
+`--replication-advertise-url` if they reach it under another address). Calls are signed with a
+secret the control plane hands out; keep the port on the private network all the same. Point the
+gateway's platform route at every storage node (`upstream = ["10.0.0.7:9000", "10.0.0.8:9000", …]`):
+any node takes any request and forwards it where it belongs.
+
+```toml title="control.toml"
+[storage]
+replication_factor = 3     # replicas per bucket (fewer while the region has fewer nodes)
+failover_after_secs = 30   # a silent primary is replaced by a ready replica
+replace_after_secs = 900   # a silent replica is replaced by another node
+```
+
+How it behaves:
+
+- **Writes** go to the bucket's primary, which copies the object to the other replicas and answers
+  once a majority of them has it. With three replicas, one node can fail without losing an
+  acknowledged write and without stopping writes.
+- **Reads** of a bucket see every acknowledged write, on whichever node they arrive. Replicas in
+  sync answer from their own copy; while the primary is unreachable, single-object reads still work
+  when a majority of the replicas answers, while listings and writes wait for the failover.
+- **Repair:** a node that was down catches up on its own when it returns.
+- **Failover:** when a primary stops reporting for `failover_after_secs`, another replica becomes
+  primary. Unfinished multipart uploads of that bucket are lost; S3 clients start them again.
+- **Replacement:** a replica that stays silent for `replace_after_secs`, or whose node is removed,
+  is replaced by another storage node of the region, which copies the bucket before it counts.
+
+`GET /api/v1/storage/replication` shows each bucket's replicas:
+`replicated`, `degraded` (fewer replicas than asked, or one copying or behind), `unavailable` (no
+primary serves) or `unplaced` (no storage node replicates yet). Tenants see their buckets' state
+under `GET /api/v1/tenants/{tenant}/storage/buckets/{name}/replication`. Background and the exact
+consistency statement:
+[ADR-0139](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0139-object-storage-replication.md).
 
 ### Storage quotas
 
