@@ -155,6 +155,7 @@ opngw app [OPTIONS] <COMMAND>
 | `opngw app import` | Create an application from a GitHub repository: reads its `opngw.yaml` and connects the repository, so deployments build the components from source |
 | `opngw app secret` | Secrets of an application (write-only) |
 | `opngw app deploy` | Deploy the stored manifest to an environment |
+| `opngw app metrics` | Requests, status classes and latency (p50/p95/p99) of an environment's routed components as the gateways count them: per component, then per step |
 
 ### opngw app validate
 
@@ -245,6 +246,28 @@ opngw app deploy [OPTIONS] <APPLICATION>
 | `-e, --environment <ENVIRONMENT>` | Environment from the manifest [default: production] |
 | `--image <IMAGES>` | Image of a component as `component=registry/name@sha256:…`; repeat per component |
 | `--wait` | Follow the deployment until it is live (exit 1 if it fails) |
+
+### opngw app metrics
+
+Requests, status classes and latency (p50/p95/p99) of an environment's routed components as the gateways count them: per component, then per step
+
+```text
+opngw app metrics [OPTIONS] <APPLICATION>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<APPLICATION>` | Application name |
+
+| Option | Description |
+| --- | --- |
+| `-e, --environment <ENVIRONMENT>` | Environment from the manifest, or a preview such as `pr-12` [default: production] |
+| `--since <SINCE>` | How far back from now, e.g. `30m`, `6h`, `7d` (default: 1h) |
+| `--from <FROM>` | Start as RFC 3339 or Unix seconds |
+| `--to <TO>` | End as RFC 3339 or Unix seconds (default: now) |
+| `--step <STEP>` | Time per step: seconds or `30s`, `5m`, `1h`, `1d` (rounded up to a minute, or to an hour for ranges older than 2 days) |
+| `--component <COMPONENT>` | Only this component |
+| `--json` | Print the metrics as JSON |
 
 ## opngw registry
 
