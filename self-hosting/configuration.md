@@ -550,6 +550,12 @@ at the gateways; certificates come with `[acme]`). Without `host`, playback is u
 `queued`. Runners run the transcoder with Docker on the default bridge network, so they must
 reach `host` (or `job_url`).
 
+The tenant console embeds the player and posts browser uploads to `host`. Give its container the
+same host as `OPNGW_STREAM_HOST` (with the Docker Compose setup: `STREAM_HOST` in `.env`). Only the
+Stream pages' Content Security Policy then allows `https://<host>`; every other page keeps the
+strict policy, and moving between the Stream pages and the rest of the console loads a new page.
+Without the variable, the Stream pages only reach the console origin.
+
 ## Internal DNS
 
 ```toml title="control.toml"
