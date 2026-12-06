@@ -103,6 +103,19 @@ Under **Profile attributes**, define a key and a label for each field.
 Backends with the `people:read` or `people:manage` scope read and write the values through the
 management API. Account exports include them; OAuth tokens and UserInfo do not.
 
+## Entries an application's manifest defines
+
+An application can define roles, groups and profile fields in its
+[manifest](../developers/sign-in.md#roles-groups-and-profile-fields-in-the-manifest). Under
+**Roles**, **Groups** and **Profile attributes** these entries carry a **Managed by** badge with
+the application's name; hovering it shows the manifest resource. They have no edit or delete
+action: change the manifest and deploy again. If an application takes an entry over while the page
+is open, saving or deleting it says so.
+
+What a deployment could not apply (an entry people made with other settings, one another
+application defines, or one people still have) appears as a warning under the deployment's status
+in the application's **Deployments** tab, listing the roles, groups and profile fields concerned.
+
 ## Sign-in with an external OpenID Connect provider
 
 People can sign in on the directory's own pages with another OpenID Connect provider, such as
