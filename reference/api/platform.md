@@ -37,6 +37,10 @@ management API; see the [API overview](index.md) for authentication and versions
 | `PUT` | `/api/v1/platform/infrastructure/providers/{id}` | Updates provider metadata and its optional write-only credential reference. |
 | `DELETE` | `/api/v1/platform/infrastructure/providers/{id}` | Deletes an infrastructure provider and its sealed credentials. |
 | `POST` | `/api/v1/platform/infrastructure/providers/catalog` | Reads live provider choices without returning credentials or full upstream responses. |
+| `GET` | `/api/v1/platform/infrastructure/provisioning-jobs` | Provisioning jobs, newest first. |
+| `POST` | `/api/v1/platform/infrastructure/provisioning-jobs` | Requests nodes; the provisioning worker creates them in the background. |
+| `GET` | `/api/v1/platform/infrastructure/provisioning-jobs/{id}` | One provisioning job. |
+| `DELETE` | `/api/v1/platform/infrastructure/provisioning-jobs/{id}` | Decommissions a job's node: a ready node drains first (ADR-0119 §5), any other active job fails and is cleaned up. |
 
 ## /platform/organizations
 

@@ -6,13 +6,13 @@ audience: operators
 tags: [providers, hetzner, proxmox, docker, infrastructure, dns, technitium]
 ---
 
-Infrastructure providers let the platform manage machines for an installation. Today you can store
-provider records with sealed credentials and read the choices a provider offers; one-click
-deployment of gateways and edges is not available yet.
+Infrastructure providers let the platform manage machines for an installation: store provider
+records with sealed credentials, read the choices a provider offers, and create gateways, edges
+and runners through provisioning jobs on the local Docker host or on Hetzner Cloud.
 
 > [!NOTE]
-> Provider support is in progress. Machines are still set up by hand and joined with setup keys
-> (see [Nodes](nodes.md)).
+> Proxmox VE can only read its catalog so far; set up machines there by hand and join them with
+> setup keys (see [Nodes](nodes.md)).
 
 ## Provider records
 
@@ -24,6 +24,46 @@ provider, credentials, settings and review.
 - In the settings step, **Load choices from provider** reads current options through the platform
   API. The API returns only option names and IDs, never a stored credential or the provider's raw
   response.
+
+## Provisioning jobs
+
+A provisioning job creates one node. Request nodes with the platform API (provider, role
+`gateway`, `edge` or `runner`, region, location, size and a count of 1–20):
+
+```sh
+curl -X POST https://platform.example.com/api/v1/platform/infrastructure/provisioning-jobs \
+  -H 'content-type: application/json' \
+  -d '{"provider_id": "…", "role": "gateway", "region": "eu", "location": "local", "size": "small", "count": 2}'
+```
+
+The control plane works through each job every 10 seconds:
+
+| State | Meaning |
+| --- | --- |
+| `requested` | waiting for the worker |
+| `creating` | a single-use setup key (valid for one hour) exists; the provider creates the machine |
+| `enrolling` | the machine runs; the control plane waits up to 15 minutes for its node to join and report |
+| `ready` | the node joined with the job's key and reported |
+| `draining` | the node was removed from the edges' gateway list and finishes what is in flight |
+| `failed` | something went wrong (`error` says what); cleanup follows |
+| `cleaned` | setup key revoked, machine and node deleted |
+
+The node finds the control plane through provider settings, next to the provider's own ones:
+
+| Setting | Meaning | Default |
+| --- | --- | --- |
+| `sync_endpoint` | sync API the nodes connect to | `https://control:8444` |
+| `sync_server_name` | name in the sync API's certificate | host of `sync_endpoint` |
+| `sync_ca_pem` | CA that signed the sync API's certificate | the installation's infrastructure CA |
+| `images` | node images per role, e.g. `{"gateway": "…"}` | `ghcr.io/benouarets-dev/opngw/<gateway, edge or agent>:<version>` |
+
+On Hetzner Cloud the node starts from cloud-init user data: choose an image with Docker (for
+example `docker-ce`) as `image` in the provider settings and a `sync_endpoint` the machine can
+reach. The user data holds the setup key, which is single-use and expires after an hour.
+
+`DELETE …/provisioning-jobs/{id}` removes a job's node again: a ready node drains for five minutes
+first. Every provider call is in the audit log as `provider.create_machine`,
+`provider.list_machines` or `provider.delete_machine`, without credentials or user data.
 
 ## Hetzner Cloud
 
