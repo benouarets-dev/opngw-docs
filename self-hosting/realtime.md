@@ -47,6 +47,24 @@ Point `turn.example.com` at the edges (one A/AAAA record per edge, as for HTTPS)
 plane creates the installation's TURN master the first time a key is created and seals it in the
 vault; edges fetch it over the sync API.
 
+## The public realtime API
+
+Clients call `https://<console host>/realtime/v1/…`: the TURN credentials API, Cloudflare's SFU
+API and the meeting join WebSocket. The control plane serves them on their own listener, and the
+gateways route `/realtime/v1` of the hosts in `hosts` there (HTTP and WebSockets) while every
+other path of the host stays with the console:
+
+```toml
+[realtime]
+listen = "0.0.0.0:8090"           # serves /realtime/v1 only
+hosts = ["console.example.com"]   # usually the console's host
+upstream = ["control:8090"]       # how the gateways reach `listen`
+```
+
+`install.sh` writes this section. Installations from before 2026-12-06 add it to `control.toml`
+and restart the control plane. The single-host compose file publishes the listener on
+`http://localhost:8090`.
+
 ## Usage
 
 Edges report relayed bytes and allocations per key with their usage reports; tenants see them
