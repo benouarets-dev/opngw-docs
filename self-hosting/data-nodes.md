@@ -185,6 +185,13 @@ primary. When the primary's node is removed, the next oldest node becomes the pr
 the databases from their backups (or, without backups, keeps its replica's copy). Replicas never
 ship or restore backups.
 
+Database nodes take the region of their setup key. A database can name the region of its primary
+and the regions of its replicas (ADR-0125 addendum); the oldest node of a region keeps the
+primaries placed there, and the gateways send a binding's queries to the copies in their own
+region first (plain `http://` advertise URLs only, since the gateways pass the bytes on), then
+to `[hosting.bindings] database`. Give every database node a setup key with its region when the
+installation spans regions.
+
 ### Database backups
 
 Every commit is shipped to object storage (bucket `opngw-backups`): a snapshot when a database opens

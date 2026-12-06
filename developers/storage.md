@@ -3,7 +3,7 @@ title: Object storage
 description: S3-compatible buckets and access keys for your applications and tools.
 updated: 2026-12-06
 audience: developers
-tags: [storage, s3, buckets, access-keys, public-buckets, custom-domains]
+tags: [storage, s3, buckets, access-keys, public-buckets, custom-domains, signed-urls, cors]
 ---
 
 opngw stores files in buckets that any S3 client can use
@@ -216,6 +216,68 @@ curl -X POST "$OPNGW/api/v1/tenants/$TENANT/storage/buckets/media/domains/custom
 > **Self-hosting:** custom domains need `[hosting.public_buckets]` in `control.toml`, managed URLs
 > also its `domain` and a wildcard DNS record; see
 > [Configuration](../self-hosting/configuration.md#hosted-applications).
+
+## Bucket policies and signed URLs
+
+Each bucket has a policy
+([ADR-0127 addendum](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0127-public-buckets-and-custom-domains.md#addendum-bucket-policies-and-signed-urls-2026-12-06)):
+which keys its public hosts serve, which signed URLs opngw issues, and a CORS rule for browsers.
+A bucket that never had one behaves as `{}`: public hosts serve every key, signed URLs for every
+method up to 7 days, no CORS.
+
+```sh
+opngw storage policy media                     # show it
+opngw storage policy media --set policy.json   # replace it (- reads standard input)
+```
+
+```json
+{
+  "public_prefixes": ["assets/"],
+  "signed_urls": { "methods": ["GET", "PUT"], "prefixes": ["uploads/"],
+                   "max_expires_seconds": 3600 },
+  "cors": { "allowed_origins": ["https://app.example.com"],
+            "allowed_methods": ["GET", "PUT"], "allowed_headers": ["content-type"],
+            "expose_headers": ["etag"], "max_age_seconds": 3600 }
+}
+```
+
+- `public_prefixes`: the managed URL and custom domains serve only keys under these prefixes;
+  every other key answers `404`, as if it did not exist. Empty: every key.
+- `signed_urls`: `enabled` (default `true`), `methods` out of `GET`, `HEAD`, `PUT`, `DELETE`,
+  key `prefixes` (empty: every key) and `max_expires_seconds` (1 to 604800, the default).
+  `enabled: false` also stops every URL issued before.
+- `cors`: one rule as in R2. On the public hosts only `GET` and `HEAD` apply; on the S3 endpoint
+  the whole rule applies to the bucket, so a page can upload to a signed URL. Credentials are
+  never allowed.
+
+The API is `GET`/`PUT …/storage/buckets/{name}/policy`.
+
+### Signed URLs
+
+A signed URL is a presigned S3 request at the installation's S3 endpoint: whoever holds it may
+send that one method to that one object until it expires, without credentials.
+
+```sh
+opngw storage sign s3://media/reports/2026.pdf --expires 600       # a download link
+opngw storage sign s3://media/uploads/avatar.png -X PUT --expires 300
+curl -X PUT --upload-file avatar.png "$URL"                        # no credentials
+```
+
+The API is `POST …/storage/buckets/{name}/signed-urls` with `{"method", "key",
+"expires_seconds"}`; it answers `201 {"url", "method", "key", "expires_at"}`, `403 policy` when the
+bucket's policy refuses it, and `409 no_public_endpoint` when the installation has no public S3
+endpoint. Reading URLs need read access to the project, `PUT` and `DELETE` need write access. Every
+signed URL is in the audit log (method, key, lifetime), the URL itself is not kept.
+
+To **revoke** every URL of a bucket at once, replace its signing key:
+
+```sh
+opngw storage revoke-signed media      # POST …/storage/buckets/{name}/signed-urls/revoke
+```
+
+Single URLs cannot be revoked (as on S3); keep their lifetime short. For per-user paths, let
+your application check its own session and ask for a URL under the user's prefix (for example
+`users/<id>/`), or sign it with the bucket binding's access key and any S3 SDK, as with R2.
 
 ## Quotas
 

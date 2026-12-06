@@ -18,9 +18,6 @@ Hosted applications usually declare them in `opngw.yaml`; see [Bindings](binding
 covers creating them by hand, querying, the editor and backups. Running database nodes is
 described in [Data nodes](../self-hosting/data-nodes.md).
 
-> [!NOTE]
-> Not yet available: read replicas of SQLite databases.
-
 ## SQLite first, PostgreSQL when you need it
 
 A new application starts with a SQLite database `db`: the starter manifests of the console, the
@@ -163,6 +160,31 @@ carries `bookmark`. A replica that is behind a session's bookmark waits up to ha
 the primary answers. `GET /v1/databases/{id}/replication` (a query token) shows a copy's role and,
 on a replica, its lag (`lag_commits`, `lag_ms`).
 
+#### Replicas in other regions
+
+When the installation's database nodes sit in several regions
+([ADR-0125 addendum](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0125-sqlite-read-replicas-and-sessions.md#addendum-read-replicas-in-other-regions-2026-12-06)),
+choose where the primary lives when you create the database (D1's location hint) and where
+replicas run:
+
+```sh
+curl -X POST "$OPNGW_URL/api/v1/tenants/$TENANT/databases" \
+  -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+  -d '{"name": "shop", "read_replication": {"mode": "auto", "primary_region": "eu", "regions": ["us", "ap"]}}'
+opngw db replication shop --regions us,ap   # change the replica regions later ('' = every region)
+opngw db replicas shop                      # primary and replicas with region and lag
+```
+
+- `primary_region`: the oldest database node of that region keeps the primary; it cannot be
+  changed later (`409 primary_region_fixed`). Without it, the oldest node of all keeps it.
+- `regions`: where replicas run with `auto`; empty means every region.
+- A region must be one of the installation's database nodes (`400` names the known regions).
+- Your application's queries go to a copy in its own region first: the gateways know which
+  database nodes hold the database. Session reads are answered there, everything else is
+  forwarded to the primary.
+- `GET …/databases/{id}/replicas` lists the copies (paginated) with each node's replication
+  status.
+
 ## PostgreSQL
 
 An application environment gets its own instance with `kind: postgres`; a **standalone**
@@ -281,6 +303,51 @@ are read-only unless `"write": true`, which needs `config:deploy`.
 In the console both engines share one editor: schemas and tables on the left, a table's rows
 (with their column types, sortable per page) or structure, or the SQL editor with the Write
 switch (and, for PostgreSQL, the role) on the right.
+
+## Advisors and query logs
+
+As Supabase's advisors, opngw looks for common mistakes in a database's catalog
+([ADR-0126 addendum](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0126-pgvector-extensions-and-vectorize.md#addendum-advisors-and-query-logs-2026-12-06)).
+Nothing is stored: every request reads the catalog again.
+
+```sh
+opngw db advisors shop                                  # a SQLite database
+opngw db advisors app-production-db --postgres          # a PostgreSQL instance (opngw db ls --postgres)
+opngw db advisors app-production-db --postgres --category security --json
+```
+
+| Finding | Level | Engines | What it means |
+| --- | --- | --- | --- |
+| `rls_disabled_in_public` | error | PostgreSQL | The application role can use the table, and row level security is off |
+| `policy_exists_rls_disabled` | error | PostgreSQL | Policies exist, but row level security is off, so they do nothing |
+| `rls_enabled_no_policy` | info | PostgreSQL | Row level security without a policy: the application role sees no rows |
+| `duplicate_index` | warn | both | Two indexes of a table with the same definition |
+| `unindexed_foreign_keys` | info | both | No index starts with the foreign key's columns |
+| `unused_index` | info | PostgreSQL | An index never scanned since the statistics were reset |
+| `no_primary_key` | info | PostgreSQL | A table without a primary key |
+
+Each finding names `schema`, `table` and the `object` (index, constraint or columns) with a
+`detail` and a `remediation`. The API is `GET …/databases/{id}/advisors` and
+`GET …/postgres/{instance}/advisors`, with `category`, `level`, `offset` and `limit`.
+
+PostgreSQL instances also collect statement statistics (`pg_stat_statements`, loaded in every
+instance opngw runs; an instance started before needs a redeployment, until then the answer is
+`409 query_stats_unavailable`):
+
+```sh
+opngw db query-stats app-production-db --order mean     # live, since the statistics were reset
+opngw db query-logs app-production-db --min-mean-ms 250 # slow windows of the last 7 days
+```
+
+- `GET …/postgres/{instance}/query-stats?order=total|mean|calls|max`: the 200 most expensive
+  statements of the owner and application roles, with calls, total, mean and longest time and
+  rows. Statements are normalized (constants become `$1`), so your data does not show.
+- `GET …/postgres/{instance}/query-logs`: every five minutes opngw samples the statistics; a
+  statement whose mean time within those five minutes reached 100 ms is logged with its window,
+  calls and times, and kept for 7 days. Filter with `min_mean_ms` and `since`, page with `offset`
+  and `limit`.
+
+SQLite databases have advisors but no query log yet.
 
 ## Backups and point-in-time restore
 
