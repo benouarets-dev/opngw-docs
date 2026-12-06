@@ -45,8 +45,8 @@ const { token } = await rtc.addParticipant(meeting.id, {
 Every SDK has the same calls (`GenerateIceServers`, `CreateMeeting`, `AddParticipant`, … in Go,
 `generate_ice_servers`, `create_meeting`, `add_participant`, … in Python and Rust,
 `generateIceServers`, `createMeeting`, `addParticipant`, … in Java, `…Async` in .NET), plus the
-SFU calls `newSession`, `newTracks`, `renegotiate`, `closeTracks`, `updateTracks` and
-`getSession`. The dev runtimes answer them with `501 unsupported_in_dev`.
+SFU calls `newSession`, `newTracks`, `renegotiate`, `closeTracks`, `updateTracks`,
+`newDataChannels` and `getSession`. The dev runtimes answer them with `501 unsupported_in_dev`.
 
 ## Join from a browser
 
@@ -118,8 +118,38 @@ curl -X POST https://<api host>/realtime/v1/apps/$APP_ID/sessions/$SESSION_ID/re
 participant whose preset allows recording sends `{"type": "record", "bucket": "…"}` on the join
 WebSocket to record every session of the meeting.
 
-Data channels through the SFU are not available yet: `datachannels/new` answers `501
-not_implemented`. Use a data channel on your own peer connection, or the meeting WebSocket's chat.
+## Data channels through the SFU
+
+A session publishes a data channel, other sessions of the same app subscribe to it, and the media
+node sends every message to all subscribers, as with Cloudflare Realtime. The peer connection
+needs an SCTP transport, so offer a channel of your own before `sessions/new`:
+
+```js
+const pc = new RTCPeerConnection()
+pc.createDataChannel("bootstrap")            // gives the offer its m=application section
+// … sessions/new with the offer, setRemoteDescription(answer) …
+
+// Publisher
+const { dataChannels: [pub] } = await sfu("POST", `/sessions/${mySession}/datachannels/new`, {
+  dataChannels: [{ location: "local", dataChannelName: "chat" }],
+})
+const chat = pc.createDataChannel("chat", { negotiated: true, id: pub.id })
+chat.onopen = () => chat.send("hello")
+
+// Subscriber (another session)
+const { dataChannels: [sub] } = await sfu("POST", `/sessions/${theirSession}/datachannels/new`, {
+  dataChannels: [{ location: "remote", sessionId: mySession, dataChannelName: "chat" }],
+})
+pc.createDataChannel("chat", { negotiated: true, id: sub.id }).onmessage = (e) => console.log(e.data)
+```
+
+- Subscribers receive with the publisher's delivery: `ordered` (default `true`),
+  `maxPacketLifeTime` or `maxRetransmits`, given in the publisher's entry.
+- Messages up to 64 KiB are forwarded; larger ones, and messages a subscriber cannot take because
+  its buffer is full, are dropped for that subscriber (the media keeps flowing).
+- When the publisher closes the channel or its session ends, the subscribers' channels close.
+- From a worker: `env.realtime(name).newDataChannels(sessionId, body)` (`new_data_channels`,
+  `NewDataChannels(Async)` in the other SDKs).
 
 ## Usage and sessions
 
