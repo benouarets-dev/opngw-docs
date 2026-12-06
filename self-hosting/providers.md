@@ -64,6 +64,34 @@ reach. The user data holds the setup key, which is single-use and expires after 
 `DELETE …/provisioning-jobs/{id}` removes a job's node again: a ready node drains for five minutes
 first. Every provider call is in the audit log as `provider.create_machine`,
 `provider.list_machines` or `provider.delete_machine`, without credentials or user data.
+With node pools (below) you set how many nodes you want instead of requesting each one.
+
+## Node pools
+
+A node pool keeps a number of nodes of one role running: provider, role, region, location, size,
+`desired_count` (0–50) and `drain_seconds` (default 300). Provider, role and region are fixed;
+change the count to scale.
+
+```sh
+curl -X POST https://platform.example.com/api/v1/platform/infrastructure/node-pools \
+  -H 'content-type: application/json' \
+  -d '{"name": "eu gateways", "provider_id": "…", "role": "gateway", "region": "eu", "location": "fsn1", "size": "cx22", "desired_count": 3}'
+```
+
+Every 10 seconds the control plane compares desired and actual state:
+
+- Fewer active jobs than `desired_count`: new provisioning jobs.
+- More: nodes that are not serving yet are cancelled first, then the newest ready nodes drain.
+  A draining node is unapproved, so the next configuration leaves it out of the edges' gateway
+  list; after `drain_seconds` its machine and node are removed.
+- Each provider's opngw-labelled machines are listed. A leftover machine of a finished job is
+  deleted. A machine with an unknown opngw label may belong to another installation using the
+  same account; it is only reported (`provider.orphan` in the audit log), never deleted.
+- A ready node whose machine disappeared at the provider fails (`machine_missing`) and is
+  replaced.
+
+Delete a pool after setting `desired_count` to 0 and waiting until its nodes are gone. Jobs of a
+pool cannot be deleted one by one.
 
 ## Hetzner Cloud
 

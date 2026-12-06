@@ -41,6 +41,10 @@ management API; see the [API overview](index.md) for authentication and versions
 | `POST` | `/api/v1/platform/infrastructure/provisioning-jobs` | Requests nodes; the provisioning worker creates them in the background. |
 | `GET` | `/api/v1/platform/infrastructure/provisioning-jobs/{id}` | One provisioning job. |
 | `DELETE` | `/api/v1/platform/infrastructure/provisioning-jobs/{id}` | Decommissions a job's node: a ready node drains first (ADR-0119 §5), any other active job fails and is cleaned up. |
+| `GET` | `/api/v1/platform/infrastructure/node-pools` | Node pools by name. |
+| `POST` | `/api/v1/platform/infrastructure/node-pools` | Creates a node pool; the reconciler creates its nodes. |
+| `PUT` | `/api/v1/platform/infrastructure/node-pools/{id}` | Changes a pool's size, location, size class, name or drain period. |
+| `DELETE` | `/api/v1/platform/infrastructure/node-pools/{id}` | Deletes an empty pool (desired count 0 and all its nodes removed). |
 
 ## /platform/organizations
 
