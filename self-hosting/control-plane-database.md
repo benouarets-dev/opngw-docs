@@ -79,6 +79,17 @@ file, the same signing key, vault key and sync CA files (ADR-0151):
 - Put the instances behind one name: a load balancer for the console and API ports, and a DNS
   name with all instances (or a TCP load balancer) as the gateways' `[sync] endpoint`. Gateways
   reconnect to another instance when theirs goes away.
+- A deployment or any other change made through one instance reaches the nodes connected to
+  the others at once: the instances tell each other through PostgreSQL (`LISTEN`/`NOTIFY` on the
+  channel `opngw_hub`) and compare their state with the database every 5 seconds in case a
+  notification was missed. A staged rollout (canary regions) is decided by the instance that runs
+  the background jobs and followed by the others.
+- The platform console lists the instances seen in the last minute on its Updates page, with
+  their version, the nodes connected to each and the one that runs the background jobs
+  (`GET /api/v1/platform/control-instances`).
+- Measured on a test installation (`install.sh --postgres --control-replicas 2`): after a hard
+  `docker kill` of the instance running the jobs, the other one took them over after 16 to 31
+  seconds.
 - PostgreSQL itself must be highly available for the control plane to be; use your provider's
   managed PostgreSQL or your own replication.
 
