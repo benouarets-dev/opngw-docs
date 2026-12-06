@@ -79,12 +79,58 @@ The directory or client goes with the preview.
 ## Organizations (B2B)
 
 Customers that are organizations are built in: do not build teams, invitations or roles yourself.
-Define roles with permissions in the console, create the organization and invite its first
+Define roles with permissions in the console or [in the manifest](#roles-groups-and-profile-fields-in-the-manifest),
+create the organization and invite its first
 member; members invite each other on the account page. With **Organizations** switched on for the
 application (in a hosted application: `organizations: optional` or `required` on its
 [`kind: oidc` resource](bindings.md#sign-in-through-a-user-directory)), tokens carry `org_id`,
 `roles` and `permissions`. `organization=<id>` in the
 authorization request asks for one organization; without it people choose.
+
+## Roles, groups and profile fields in the manifest
+
+A hosted application can define the roles, groups and custom profile fields it needs on its
+`kind: oidc` resource; every deployment applies them to the bound directory:
+
+```yaml
+resources:
+  auth:
+    kind: oidc
+    directory: Customers
+    organizations: required
+    roles:
+      - name: owner                     # as in tokens: a-z, 0-9, - and _
+        description: Runs the company
+        permissions: [projects:write, billing:manage, members:invite]
+        manage_members: true            # may invite and remove members (organization roles)
+      - { name: viewer, permissions: [projects:read] }
+      - { name: support, kind: directory } # given everywhere by administrators
+    groups: [staff, beta-testers]
+    attributes:
+      - { key: phone, label: Phone }    # kind: text (default), integer or boolean
+      - { key: seats, label: Seats, kind: integer }
+```
+
+`kind` of a role is `organization` (given to members of an organization) unless it says
+`directory`. The limits are those of the console: 100 roles, 100 groups, 32 profile fields.
+
+- What is missing is created and marked as **managed by** the application and resource; the
+  console shows it, and changing or deleting it there (or through the API) answers
+  `409 managed_by_manifest`. Change the manifest instead.
+- A managed entry that differs from the manifest is updated; one the manifest no longer lists is
+  deleted, unless people still have it: then it stays and the deployment warns (`in_use`) until
+  you take it away from them and deploy again. A role's or field's type changes only while
+  nobody has it.
+- An entry someone made in the console is taken over when it is identical; otherwise it is left
+  alone and the deployment warns (`differs`). An entry another application's manifest defines is
+  left alone too (`managed_elsewhere`), so applications sharing a directory do not fight.
+- The warnings are the deployment's (`code: directory_schema`, with `entries` such as
+  `role:admin`); `opngw deploy` and the console show them.
+- Every change is audited under the application. A preview with `branch: shared` leaves the base
+  directory's schema alone; one with its own directory gets the schema.
+
+The application's own [management token](#manage-people-from-the-application) then only gives
+these roles, groups and values to people.
 
 ## Accept the tokens on a route
 

@@ -152,6 +152,10 @@ Provided in component values: `${OPNGW_IDENTITY_AUDIENCE}`, `${OPNGW_APPLICATION
 | `component` | `oidc` | Component whose route hosts become redirect URIs |
 | `redirect` | `oidc` | Redirect path, default `/auth/callback` |
 | `scopes` | `oidc`, `management_access` | `oidc`: API scopes the client may ask for. `management_access`: `people:read`, `people:manage` |
+| `organizations` | `oidc` | `none`, `optional` or `required`: whether tokens are for an organization of the person ([organizations](../developers/sign-in.md#organizations-b2b)); without it a new client gets `none` and an existing one keeps the console's setting |
+| `roles` | `oidc` | Roles the deployment defines in the directory: `name`, `description`, `kind` (`organization` (default) or `directory`), `permissions`, `manage_members`; at most 100 ([directory schema](../developers/sign-in.md#roles-groups-and-profile-fields-in-the-manifest)) |
+| `groups` | `oidc` | Group names the deployment defines in the directory; at most 100 |
+| `attributes` | `oidc` | Custom profile fields the deployment defines in the directory: `key`, `label`, `kind` (`text` (default), `integer`, `boolean`); at most 32 |
 
 Resource names are at most 32 characters and may not equal a component's name.
 
