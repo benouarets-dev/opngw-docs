@@ -59,6 +59,8 @@ Without `resources` a container gets 1 GiB of memory and one CPU core.
   names resolve the same way. Other tenants' names do not exist for you, and `smtp.opngw` names
   opngw's [SMTP submission](../email.md). Names change with deployments: their TTL is 5 seconds.
   Containers created before the installation enabled internal DNS get it with the next deployment.
+  Public names resolve through the same resolver, by default through Cloudflare (the operator may
+  choose other resolvers); workers, jobs and builds use it as well.
 - `start` replaces the image's `CMD`.
 - `OPNGW_APPLICATION`, `OPNGW_ENVIRONMENT`, `OPNGW_COMPONENT` and `OPNGW_REPLICA` are set.
 - Listen on the declared port on all interfaces of the container.

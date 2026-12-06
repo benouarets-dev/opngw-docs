@@ -560,16 +560,27 @@ Without the variable, the Stream pages only reach the console origin.
 
 ```toml title="control.toml"
 [hosting.internal_dns]                     # ADR-0118; on by default
-upstreams = ["9.9.9.9", "149.112.112.112"]   # ip or ip:port, at most 4; default: the host's resolvers
+upstreams = ["10.0.0.10"]                  # ip or ip:port, at most 4; default: Cloudflare; ["system"]: the host's
 service_addresses = ["10.0.0.2"]           # smtp.opngw; none without it
 ttl_seconds = 60                           # services and node names (components: 5 s)
 # enabled = false                          # no internal DNS
 ```
 
 Each runner host runs a resolver container, `opngw-dns` (`opngw-agent dns`, service `dns` in
-`docker-compose.yml`). The runner attaches it to every application network at the network's
-`.254` and makes it the DNS server of the containers it creates; it answers from the zone in the
-runner's signed assignment, so it keeps answering while the control plane is away:
+`docker-compose.yml`), and it is the DNS server of **every workload the runner creates**. It
+answers from the zone in the runner's signed assignment, so it keeps answering while the control
+plane is away:
+
+| Workload | Reaches the resolver at | View |
+| --- | --- | --- |
+| application, database and storage containers, class and object hosts, container instances | the application network's `.254` | the tenant's |
+| isolate hosts, container jobs (such as the Stream transcoder) | the bridge address (`OPNGW_BRIDGE_ADDRESS`), port 53 | shared |
+| build steps (BuildKit) | the build network's `.254` (`[dns]` in `buildkitd.toml`) | shared |
+| browser sessions | through the egress proxy, which resolves with the shared view | shared |
+
+The shared view answers `smtp.opngw` and forwards public names; `.internal` and node names do not
+exist there. Workloads created before the resolver serves, or before an update, keep Docker's
+resolver until they are recreated.
 
 | Name | Answer | Who |
 | --- | --- | --- |
@@ -579,9 +590,19 @@ runner's signed assignment, so it keeps answering while the control plane is awa
 | `<node>.node.opngw` | the node's address (from its runner connection) | the platform view |
 
 Every other name is forwarded byte for byte to the upstreams, so DNSSEC records and the `AD` flag
-pass through; `.internal`, `.opngw` and single-label names never leave the host. The resolver
-answers only on its address in each network and only to that network's subnet; it publishes
-nothing on the host. For the platform view (node names), start it with
+pass through; `.internal`, `.opngw` and single-label names never leave the host. Without
+`upstreams` they are Cloudflare's resolvers (`1.1.1.1`, `1.0.0.1`, `2606:4700:4700::1111`,
+`2606:4700:4700::1001`; the IPv6 ones only where the host has an IPv6 route); `["system"]` uses
+the host's resolvers instead. A query goes over UDP to each upstream in turn and, when none
+answered, over TCP. If your private names live in a LAN resolver, make it the upstream:
+`./install.sh --configure-only --dns-upstreams 10.0.0.10` writes it and keeps it in `.env`
+(`DNS_UPSTREAMS`) for later runs and updates; `--no-internal-dns` writes `enabled = false`
+(`INTERNAL_DNS=false`), the only way to turn it off.
+
+The resolver answers on its address in each network only to that network's subnet. Its shared
+listener is published on the bridge address only (UDP and TCP 53) and answers only the runner's
+shared networks (`opngw`, `opngw-isolates`, Docker's `bridge`, `opngw-build`); a host service
+bound to port 53 on all addresses conflicts with it. For the platform view (node names), start it with
 `--platform-listen <its opngw address>:53`. Runners need agent 0.1.6 or later (`OPNGW_DNS_CONTAINER`,
 `OPNGW_DNS_DIR`).
 

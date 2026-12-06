@@ -122,6 +122,8 @@ Point these names at the server before you run the installer, so that certificat
 | `--internal-acme-resolver <ip:port>` | the container's resolver | DNS server for its HTTP-01 and DNS-01 validation |
 | `--internal-acme-bind <ip:port>` | `127.0.0.1:8446` | Host address of the own directory; a LAN address lets other clients use it |
 | `--technitium-urls <list>` | none | Technitium DNS Servers tenants may use as DNS provider, comma separated base URLs (`[dns.technitium] allowed_urls`, see [Configuration](configuration.md#technitium-dns-servers)) |
+| `--dns-upstreams <list>` | Cloudflare | Resolvers the internal DNS forwards to, comma separated `ip` or `ip:port` (at most 4), or `system` for the host's (`[hosting.internal_dns] upstreams`, see [Configuration](configuration.md#internal-dns)); kept |
+| `--no-internal-dns` | on | No internal DNS for the runner's workloads (`enabled = false`); kept until `--internal-dns` |
 | `--trusted-domains <list>` | none | Domain suffixes verified without a TXT record, comma separated (lab and private installations; `[domains] trusted_suffixes`, see [Configuration](configuration.md#trusted-domains)) |
 | `--database-url <url>` | SQLite | Control plane database on an external PostgreSQL 14+ (`postgres://user:password@host:5432/db`), see [Control plane database](control-plane-database.md) |
 | `--postgres` | off | Control plane database on a bundled `postgres:17` service; the password is generated into `.env` (`OPNGW_POSTGRES_PASSWORD`). A single PostgreSQL instance: for high availability use `--database-url` with a replicated PostgreSQL |
