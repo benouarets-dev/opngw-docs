@@ -167,7 +167,16 @@ When the installation's database nodes sit in several regions
 choose where the primary lives when you create the database (D1's location hint) and where
 replicas run. In the console, the **Read replication** step of a new database sets the mode, the
 primary region and the replica regions; the database's **Replicas** tab changes mode and regions
-later and lists every node holding a copy with its region, role, lag and last pull. Through the API:
+later and lists every node holding a copy with its region, role, lag and last pull.
+
+The region fields are pickers fed by `GET …/databases/regions`, not free text: the primary region
+is a select of the regions with database nodes (with their node counts), preselected with the
+default region, the oldest database node's; **Any region** leaves it to the oldest node. The
+replica regions are checkboxes; none checked means every region. Database nodes without a region
+are noted below the pickers, since they hold a primary only without a primary region and replicas
+only when no replica region is checked. On the **Replicas** tab the primary region is shown but
+fixed, and a region chosen earlier whose nodes have gone stays listed (with 0 nodes) so saving
+keeps it. Through the API:
 
 ```sh
 curl -X POST "$OPNGW_URL/api/v1/tenants/$TENANT/databases" \
@@ -362,6 +371,41 @@ opngw db policy alter app-production-db posts "read live" --using 'live AND auth
 - Errors: `400 invalid` for input that makes no statement, `400 sql_error` (with `sqlstate`) when
   the database refuses it, `409 not_running` while a PostgreSQL instance is down.
 
+### In the console
+
+A SQLite database's **Schema** tab, and the **Schema** tab of a PostgreSQL instance (also linked
+from its overview), show the schema's structure:
+
+- A filter bar with the schema (PostgreSQL) and a table name; more than 500 tables are cut off
+  with a note to filter. Tables are paged ten at a time (`?page=`).
+- **Relations**: every foreign key of the schema as `table(columns) → table(columns)` with its
+  `ON DELETE` and `ON UPDATE` actions.
+- One card per table with its kind, its row level security state (PostgreSQL: off, enabled or
+  forced), its columns (type, nullable, default; the primary key marked), its indexes (columns,
+  unique, method, partial `WHERE`) and, on PostgreSQL, its policies (command, roles, `USING`,
+  `WITH CHECK`).
+
+The actions follow what the engine can do: **Create index** and dropping an index on both
+engines; renaming an index, **Add foreign key**, editing and dropping foreign keys, the table's
+**Row level security** (enable, force) and **Create policy**, editing and dropping policies on
+PostgreSQL only. SQLite shows a note instead, since it cannot change foreign keys of an existing
+table and has no row level security. The primary key's index has no actions.
+
+Every action works in two steps:
+
+1. Fill in the dialog (table, columns separated by commas, references, actions, roles and
+   expressions) and choose **Preview SQL**. The console sends the change as a dry run and shows
+   the generated statements; nothing has changed yet. **Back** returns to the fields.
+2. **Apply** sends the same change without `dry_run`. It runs in one transaction; the dialog then
+   shows the applied SQL and its duration, and closing it reloads the schema.
+
+Previewing needs `config:read`, so every member can see what a change would run. Applying needs
+`config:deploy` (operators and admins): for other roles **Apply** stays disabled with a note, and
+a `403` from the API keeps the preview and says that deploy rights are needed. SQL errors of a
+preview or an apply are shown in the dialog with the database's message. A new policy's roles
+start with the application's role; the dialog lists the owner and application roles of the
+instance.
+
 ## Manual database branches
 
 Previews branch their databases by themselves ([Previews](previews.md#database-branches)). To try
@@ -399,6 +443,18 @@ opngw db branch rm shop-production-db try-index
 
 The API is `GET|POST …/databases/{id}/branches`, `GET|POST …/postgres/{instance}/branches` and
 `DELETE …/branches/{name}`; `POST` takes `{name, mode?}`.
+
+In the console, a SQLite database has a **Branches** tab; a PostgreSQL instance of an application
+has one too (also linked from its overview), a standalone database has none. The tab lists the
+branches (name, mode, status with its progress or failure message, the `branch-<name>`
+environment, when the data was taken and, on PostgreSQL, the dump's size) and follows a branch
+that is still being made. **Create branch** asks for the name and the content (schema and
+migration history, full copy, or empty); **Open database** in a ready branch's menu leads to the
+branch's own database, and **Delete branch** removes it after a confirmation. The API's refusals
+are shown in plain words: a taken name (`409`), the 10 branches shared with previews
+(`422 branch_quota`), a database that is not an application's (`422 not_supported`) and a branch
+an environment still binds (`409 in_use`). Creating and deleting need `config:write` (editors and
+admins).
 
 ## Advisors and query logs
 
