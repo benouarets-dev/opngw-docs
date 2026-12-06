@@ -448,8 +448,10 @@ unsubscribes to the whole tenant).
 
 [Receiving mail](../developers/email.md#receive-email) for tenants' domains
 ([ADR-0111](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0111-email-routing.md))
-needs email sending (above) and edges that listen on port 25. The control plane names the edges'
-mail hosts; every routing domain's MX records point at them:
+needs email sending (above) and nodes that listen on port 25: edges, or the gateway of a single
+host ([ADR-0157](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0157-inbound-mail-on-gateways-and-the-mail-lab.md);
+`install.sh --mail-hostname`, see [Installation](installation.md#mail)). The control plane names
+their mail hosts; every routing domain's MX records point at them:
 
 ```toml title="control.toml"
 [email.routing]
@@ -466,7 +468,20 @@ hostname = "mx1.example.com"        # banner, EHLO and Received; an A/AAAA recor
 # max_connections = 512
 # max_connections_per_ip = 8
 # require_tls = false               # refuse MAIL FROM before STARTTLS
+# dnsbl = ["zen.dnsbl.example"]     # DNS blocklists, at most 8 (see below)
 ```
+
+A gateway takes the same `[smtp]` section in `gateway.toml` (it needs `[sync]`); in the Docker
+installation it listens on `0.0.0.0:2525` and Docker publishes the host's port 25 there
+(`SMTP_BIND` in `.env`).
+
+**DNS blocklists.** `dnsbl` names DNSBL zones. Every session from a public client address
+(not loopback, private, link-local, CGNAT or documentation ranges) is looked up in all zones at
+once (2 s each); a listed client (an answer in `127.0.0.2`–`127.0.0.254`) gets
+`554 5.7.1 Client host [<ip>] blocked using <zone>` instead of the greeting. Answers in
+`127.255.255.0/24` (the lists' "query refused" codes), timeouts and errors count as not listed.
+There is no default: most large lists need a registration and refuse queries through public
+resolvers, so use your own resolver or the list's data query service.
 
 - **Port 25** must be reachable from the internet. Many cloud providers block it by default
   (inbound or outbound); open it or ask for it to be opened.

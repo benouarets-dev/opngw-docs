@@ -128,6 +128,11 @@ Point these names at the server before you run the installer, so that certificat
 | `--sync-host <host>` | `control.<domain>` | Name or IP under which other nodes reach the sync API |
 | `--sync-bind`, `--edge-listener-bind` | `0.0.0.0:8444`, `0.0.0.0:8445` | Host addresses of the sync API and the gateway's edge listener |
 | `--region <name>` | `eu` | Region label of this host's gateway |
+| `--mail-hostname <fqdn>` | off | Receive mail for routing domains on this host: the gateway's SMTP listener on port 25 with this name, the MX target of every routing domain (see [Mail](#mail)) |
+| `--email-relay <host:port>` | direct delivery | Send application mail through this SMTP relay |
+| `--email-relay-tls <mode>` | `starttls` | `starttls`, `tls` or `none` (a local test relay such as Mailpit only) |
+| `--email-spf <mechanisms>` | `a:<mail hostname>` | SPF mechanisms of the sending servers in every return-path record |
+| `--smtp-bind <ip:port>` | `0.0.0.0:25` with `--mail-hostname`, else `127.0.0.1:2525` | Host address of the SMTP listener |
 | `--allow-registries <list>` | `localhost:5000,docker.io/library` | Image repositories the runner may pull from, comma separated; add for example `ghcr.io/acme` |
 | `--install-docker` | off | Install Docker Engine on Ubuntu or Debian without asking |
 | `--build`, `--no-build` | `--no-build` | Build the images from source, or pull the published ones |
@@ -333,3 +338,26 @@ opngw login --server https://<your-console>   # if another console is stored alr
 ```
 
 See [CLI](../developers/cli.md).
+
+## Mail
+
+`--mail-hostname` and `--email-relay` switch on email for applications
+([sending](configuration.md#email-sending) and [routing](configuration.md#email-routing)):
+`install.sh` writes `[email]` (and `[email.routing]`) into `control.toml` and `[smtp]` into
+`gateway.toml`. For example, receiving at `mx1.example.com` and sending through a relay:
+
+```bash
+./install.sh --domain example.com --mail-hostname mx1.example.com \
+  --email-relay smtp.relay.example:587 --email-spf "include:spf.relay.example"
+```
+
+Relay credentials go into `control.toml` afterwards (`[email.relay] username` and
+`password_file`), never on the command line. What opngw cannot provide itself:
+
+- **Receiving from the internet:** a static public IP address with **port 25 open inbound** (many
+  residential and cloud providers block it), an A (and AAAA, if any) record for the mail host
+  name, and each routing domain's MX record pointing at it (applied through a DNS provider or
+  entered from the domain's DNS plan).
+- **Sending without a relay** (direct delivery): dedicated egress addresses whose reverse DNS
+  (PTR) equals the `EHLO` name and resolves back, **outbound port 25** open, and a gradual
+  warm-up of the new addresses. Until then, use `--email-relay`.
