@@ -60,7 +60,7 @@ without Vite needs a `wrangler.jsonc` (diagnostic [`cloudflare_config_ts`](#clou
 | `containers` (`class_name`, `image`, `instance_type`, `max_instances`) | the Durable Object class gets `ctx.container`: one container of `image` (a registry reference) per object, in the environment's network, with the instance type's memory and CPU (`OPNGW_CONTAINERS`; [containers](#containers)) |
 | `pipelines` (`binding`, `pipeline`) | a hidden `kind: queue` resource `pipeline-<pipeline>` the Worker consumes itself and a hidden bucket `pipelines`: `env.<binding>.send(records)` ends up as gzip NDJSON files in the bucket ([pipelines](#pipelines)) |
 | `tail_consumers` (`service`, `environment`) | a `kind: service` resource `tail-<service>` per consumer, kept out of `env`: after each invocation the runner sends the Worker's trace events (logs, exceptions, outcome, the event) to the consumer's `tail(events, env, ctx)` ([Tail Workers](#tail-workers)) |
-| `assets` | served by the runner: `html_handling`, `not_found_handling`, `run_worker_first`, `_headers`, `_redirects` |
+| `assets` | served by the runner: `html_handling` (its redirects answer `308`, where Cloudflare answers `307`), `not_found_handling`, `run_worker_first`, `_headers`, `_redirects` |
 | `[env.<name>]` | environment `<name>` deployed from the branch `<name>`; its `vars` override, its bindings join the top level's |
 
 Binding names stay as written (`env.DB`): each resource carries `binding:`.
@@ -238,6 +238,11 @@ opngw runs the framework's own build, then Wrangler packs the output: vinext, Ne
 `opennextjs-cloudflare build`), Astro, SvelteKit, Nuxt, Analog and SolidStart (Nitro preset
 `cloudflare_module`), React Router, Remix, TanStack Start, RedwoodSDK, Qwik, Angular, Waku, Vike,
 Hono, Vite single-page apps, Docusaurus, Gatsby. Any other project runs its `build` script.
+
+Next.js via OpenNext is bundled with `keep_names: false` unless your `wrangler.jsonc` sets
+`keep_names` itself: with esbuild's `keepNames` (Wrangler's default) a library that inlines a
+function into the page, such as `next-themes`' theme script, fails in the browser with
+`ReferenceError: __name is not defined`. This is what OpenNext advises for Cloudflare as well.
 
 Angular's Cloudflare template allows only `localhost` (`AngularAppEngine({ allowedHosts:
 ['localhost'] })`), and `@angular/ssr` answers 400 for every other host — on Cloudflare's
