@@ -244,6 +244,13 @@ Next.js via OpenNext is bundled with `keep_names: false` unless your `wrangler.j
 function into the page, such as `next-themes`' theme script, fails in the browser with
 `ReferenceError: __name is not defined`. This is what OpenNext advises for Cloudflare as well.
 
+OpenNext's incremental cache is populated for you: where `opennextjs-cloudflare deploy` runs
+`populateCache`, opngw packs the build's `.open-next/cache` with the Worker and writes the entries
+your configuration's KV or R2 incremental cache is missing before the first request (the static
+assets cache goes into the assets, the D1 tag cache gets its table). Entries already present stay
+as your app revalidated them. Up to 25 MiB of cache values are packed; pages beyond that are
+rendered on their first request. `opngw dev` does the same with its local bindings.
+
 Angular's Cloudflare template allows only `localhost` (`AngularAppEngine({ allowedHosts:
 ['localhost'] })`), and `@angular/ssr` answers 400 for every other host — on Cloudflare's
 `workers.dev` as on opngw. List your hosts in `angular.json` (`security.allowedHosts`).
