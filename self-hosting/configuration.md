@@ -702,7 +702,8 @@ required_for_admins = true   # default
 Accounts with a connected app approve every console sign-in in the app (number matching,
 [Mobile app](../administrators/mobile-app.md#approve-sign-ins-in-the-app)). Platform admins and
 organization owners and admins must connect one; `required_for_admins = false` makes it optional
-for them too (labs, development). Recovery codes always skip the approval and are audited.
+for them too (labs, development). Recovery codes always skip the approval and are audited. `install.sh` writes this section from
+`--mfa-required-for-admins true|false` and keeps the value on `--update`.
 
 ## In-dashboard updates
 
