@@ -692,6 +692,18 @@ url = "https://apn.opngw.com"       # default
 reach the management API through the console's address, so the console must forward `/api/v1/*`
 to the control plane (it does by default).
 
+### Sign-in approval
+
+```toml title="control.toml"
+[mfa]
+required_for_admins = true   # default
+```
+
+Accounts with a connected app approve every console sign-in in the app (number matching,
+[Mobile app](../administrators/mobile-app.md#approve-sign-ins-in-the-app)). Platform admins and
+organization owners and admins must connect one; `required_for_admins = false` makes it optional
+for them too (labs, development). Recovery codes always skip the approval and are audited.
+
 ## In-dashboard updates
 
 ```toml title="control.toml"

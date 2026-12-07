@@ -3,7 +3,7 @@ title: Mobile app
 description: Sign in to the opngw app for iPhone, iPad and Android, manage its sessions and choose notifications.
 updated: 2026-12-07
 audience: administrators
-tags: [mobile, app, notifications, sessions, universal-links]
+tags: [mobile, app, notifications, sessions, universal-links, mfa]
 ---
 
 The opngw app for iPhone, iPad and Android shows the applications, deployments, traffic and security
@@ -33,6 +33,27 @@ In a terminal, `opngw app connect` (or `opngw app connect --authenticator`) prin
 ([command line tool](../developers/cli.md#connect-your-phone)).
 
 Authenticator only approves your sign-ins; it cannot open applications or tenants.
+
+## Approve sign-ins in the app
+
+Once the opngw app (or Authenticator) is connected and allows notifications, every sign-in to the
+console or the platform console with a passkey or single sign-on asks the app to approve it:
+
+1. The browser shows a two-digit number.
+2. The phone receives **Sign-in request**. The app shows the account, browser, system and address
+   of the sign-in and three numbers.
+3. Pick the number the browser shows and confirm with Face ID. The browser continues by itself.
+
+A wrong number or **Deny** stops the sign-in; **This was not me** also records it in the account's
+audit log (`mfa.report`). A request is valid for two minutes; the browser can then send a new one
+(five per account in ten minutes at most). Platform admins and the owners and admins of an
+organization must connect an app: their first sign-in without one only shows the QR code to connect
+it, then sends the first request. Everyone else can opt in by connecting an app.
+
+Without your phone, sign in with a **recovery code** (sign-in page → **Use a recovery code**). It
+skips the approval and is recorded in the audit log (`mfa.bypass`). Operators can lift the
+requirement for admins with `[mfa] required_for_admins = false` (see
+[Configuration](../self-hosting/configuration.md#sign-in-approval)).
 
 ## Sign in with the console's address
 
@@ -66,6 +87,7 @@ Turn notifications on per event in the app's **Account** tab:
 | Failed deployments | A deployment of an application in the tenant fails. |
 | Expiring certificates | A public certificate of the tenant expires within 14 days (once a day). |
 | Security events | The firewall recorded new events (a summary at most once an hour per tenant). |
+| Sign-in requests | A sign-in of your account waits for approval (always on while you use app approval). |
 
 You receive notifications for every tenant you are a member of, and for all tenants of organizations
 you own or administer. The push itself only says "New activity"; the app fetches the text from your
