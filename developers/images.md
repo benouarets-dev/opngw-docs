@@ -88,7 +88,7 @@ installation's bindings API (`[hosting.bindings] control`).
 
 ## Differences from Cloudflare
 
-- AVIF and HEIC **input** is refused (9520); AVIF output works.
+- HEIC **input** is refused (9520); AVIF input and output work.
 - `format=webp` is lossless WebP; a quality below 100 adds
   `Warning: cf-images 299 "webp encoded lossless"`.
 - Animations use their first frame once anything changes; an animation without changes is
