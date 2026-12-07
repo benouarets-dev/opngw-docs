@@ -1,7 +1,7 @@
 ---
 title: Data nodes
 description: Run storage nodes, database nodes and the organizations' image registry, with install.sh or on other hosts, and configure quotas and backups.
-updated: 2026-12-06
+updated: 2026-12-07
 audience: operators
 tags: [storage, databases, registry, nodes, backups, quotas, replication]
 ---
@@ -142,6 +142,40 @@ Background and the exact
 consistency statement:
 [ADR-0139](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0139-object-storage-replication.md).
 
+### Deduplication and scrub
+
+Storage nodes keep each bucket's metadata in its own database
+(`<data dir>/buckets/<bucket id>/meta.db`). Buckets from older versions move there on their first
+use, and the rest move in the background after the node starts; the node does not wait for it.
+
+**Deduplication.** New objects are stored as content-addressed chunks of about 1 MiB, cut at
+content-defined boundaries. Data a bucket already holds is not stored again:
+
+- a copy of an object within the bucket costs no space and no copying;
+- completing a multipart upload does not copy the parts;
+- versions of an object share their unchanged chunks.
+
+Each bucket has its own chunk key. The same file in two buckets, or two tenants, is stored twice,
+and nobody can tell from the files on disk that the contents are equal. Objects written before the
+upgrade stay as they are.
+
+A bucket starts writing chunks once every node in its replica set runs a storage engine that
+supports them, so update all storage nodes first. Buckets without replication (`unplaced`) keep
+the old format.
+
+**Scrub.** Every node reads all of its chunks once per pass and checks them: the default pass is
+30 days, set with `--scrub-days` or `OPNGW_SCRUB_DAYS`. A damaged or missing chunk is fetched again
+from another replica of the bucket. `GET /api/v1/storage/replication` shows the findings per
+replica:
+
+- `stored_bytes`: bytes on the node's disk;
+- `scrub_repaired`: chunks fetched again;
+- `scrub_failed`: chunks no replica could supply. Reads of objects that need them answer
+  `500 InternalError`: check the node's disk.
+
+Details:
+[ADR-0161](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0161-content-addressed-chunks-and-bucket-shards.md).
+
 ### Storage quotas
 
 `[hosting] storage_quota_bytes` limits what each tenant keeps in its buckets: objects and the parts
@@ -155,6 +189,8 @@ storage_quota_bytes = 107374182400   # 100 GiB per tenant; no limit without it
 A write that would pass the limit is refused with `403 QuotaExceeded`. Replacing an object counts
 only the difference, and deleting objects makes room again. Multipart uploads that nobody completes
 are removed after a week.
+Quotas count what clients stored, not the smaller size on disk after deduplication. Writes to
+several buckets of a tenant at the same moment can pass the limit by what is still in flight.
 
 ## A database node on another host
 
