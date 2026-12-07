@@ -1,7 +1,7 @@
 ---
 title: Certificates
 description: Request public certificates for your hosts through ACME, issue target and client certificates from the tenant CA, and secure the connection from gateways to targets with mTLS.
-updated: 2026-12-04
+updated: 2026-12-07
 audience: administrators
 tags: [certificates, tls, acme, mtls, lets-encrypt, dns-01]
 ---
@@ -113,6 +113,10 @@ with `POST /api/v1/tenants/{tenant}/dns-providers`:
 { "name": "lan-dns", "kind": "technitium", "url": "http://10.0.0.10:5380", "secret": "<API token>", "propagation_seconds": 5 }
 ```
 
+```json
+{ "name": "hetzner-dns", "kind": "hetzner", "secret": "<API token>", "propagation_seconds": 60 }
+```
+
 - `cloudflare`: an API token with **Zone → DNS → Edit** for the zones. The zone is found by walking up
   the name.
 - `webhook`: the control plane calls `POST {url}/present` and `POST {url}/cleanup` with
@@ -123,7 +127,10 @@ with `POST /api/v1/tenants/{tenant}/dns-providers`:
   the base URL of its web service and an API token of a user that may edit the zones. The zone is
   the longest primary zone the token can see that contains the name. The URL must start with a
   prefix your operator allows in `[dns.technitium] allowed_urls`.
-- Cloudflare and Technitium providers also create the route records of deployments and the
+- `hetzner`: [Hetzner DNS](../self-hosting/providers.md#hetzner-dns) through the Hetzner Cloud
+  API, with an API token of the Hetzner Console project that holds the zones (**Read & Write**).
+  No URL. The zone is found by walking up the name.
+- Cloudflare, Technitium and Hetzner providers also create the route records of deployments and the
   records of [automatic email DNS](../developers/email.md); webhooks answer DNS-01 only. opngw
   marks every record it creates with `opngw-managed:<operation id>` in the record's comment and
   only ever changes or deletes records with its own marker and the value it wrote.

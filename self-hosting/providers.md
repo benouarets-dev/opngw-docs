@@ -1,9 +1,9 @@
 ---
 title: Infrastructure providers
-description: Store provider credentials and read provider catalogs for Hetzner Cloud and Proxmox VE, run nodes as containers with the local Docker provider, and set up a Technitium DNS Server as a tenant DNS provider.
-updated: 2026-12-05
+description: Store provider credentials and read provider catalogs for Hetzner Cloud and Proxmox VE, run nodes as containers with the local Docker provider, and set up a Technitium DNS Server or Hetzner DNS as a tenant DNS provider.
+updated: 2026-12-07
 audience: operators
-tags: [providers, hetzner, proxmox, docker, infrastructure, dns, technitium]
+tags: [providers, hetzner, proxmox, docker, infrastructure, dns, technitium, hetzner-dns]
 ---
 
 Infrastructure providers let the platform manage machines for an installation: store provider
@@ -209,6 +209,38 @@ from that marker.
 The zone of a name is the longest primary (or forwarder) zone the token can see that contains it.
 Records opngw creates get a TTL of 60 seconds. If DNS-01 validation should use this server, point
 the ACME directory's resolver at it (`[acme_directory] resolver = "10.0.0.10:53"`).
+
+## Hetzner DNS
+
+Zones in Hetzner DNS can be a tenant's DNS provider too (kind `hetzner`), for the same records as
+Cloudflare and Technitium: DNS-01 certificates, the route records of deployments, [records of every
+usual type](../developers/dns.md) and [automatic email DNS](../developers/email.md). opngw uses the
+Hetzner Cloud API (`https://api.hetzner.cloud/v1`), which holds Hetzner's DNS zones; the old DNS
+Console API (`dns.hetzner.com`) is not supported. The operator configures nothing: the API address
+is fixed.
+
+Hetzner keeps records as record sets per name and type, with a comment per value. opngw writes
+`opngw-managed:<operation id>` into the comment of each value it creates, derives the record's ID
+from that marker, and only adds or removes its own values: values you created in the same record
+set stay as they are.
+
+1. **Create an API token.** In the [Hetzner Console](https://console.hetzner.com/), open the
+   project that holds the zones, then **Security → API tokens → Generate API token**, with the
+   permission **Read & Write**. A token belongs to one project, so keep opngw's zones in one
+   project (or create one provider per project). Copy the token once.
+2. **Add the provider in the tenant** under **Certificates → Public (ACME) → New DNS provider**,
+   provider **Hetzner DNS**, the token as secret and a propagation wait of about 60 seconds. Or
+   through the API:
+
+   ```sh
+   curl -X POST "$CONSOLE/api/v1/tenants/$TENANT/dns-providers" \
+     -H "Authorization: Bearer $OPNGW_TOKEN" -H 'Content-Type: application/json' \
+     -d '{"name":"hetzner-dns","kind":"hetzner","secret":"<API token>","propagation_seconds":60}'
+   ```
+
+The zone of a name is the longest primary zone of the project that contains it. Record sets opngw
+creates get a TTL of 60 seconds. Rate limits (`429`) and server errors are retried three times with
+a growing wait; an error names Hetzner's status and error code, never the token.
 
 > [!WARNING]
 > A token in a file on a server (for example for an unattended installation) is read once, sent to

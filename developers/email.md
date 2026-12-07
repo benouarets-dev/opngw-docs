@@ -1,7 +1,7 @@
 ---
 title: Send and receive email
 description: Verify a domain, send DKIM-signed transactional mail with Cloudflare Email Service's API and send_email binding, and receive mail at the domain with routing rules, verified forwarding and email() handlers.
-updated: 2026-12-05
+updated: 2026-12-07
 audience: developers
 tags: [email, dkim, spf, dmarc, smtp, api, routing, mx, srs, suppressions, cloudflare]
 ---
@@ -53,7 +53,7 @@ opngw email domains status contoso.example     # steps, records, what to do next
 | --- | --- |
 | `name` | The domain: a zone or a subdomain of one. Give `zone` as well for a subdomain (`{"name": "mail.example.com", "zone": "example.com"}`). |
 | `purpose` | `sending` (default), `routing` (receive only; sending from the domain stays off) or `both`. |
-| `dns` | `auto`: opngw creates the records through a DNS provider (Cloudflare or Technitium); `manual`: the answer's `records` are for you to create. Default `auto` with `provider_id` or when the domain already uses a provider, else `manual`. |
+| `dns` | `auto`: opngw creates the records through a DNS provider (Cloudflare, Technitium or Hetzner); `manual`: the answer's `records` are for you to create. Default `auto` with `provider_id` or when the domain already uses a provider, else `manual`. |
 | `provider_id` | The DNS provider of `auto`; default the tenant's only provider that manages records (`422 dns_provider_required` names the candidates when there are several). |
 | `routing_subdomain` | Receive at `<label>.<name>` instead of the domain itself: the way to receive next to Microsoft 365, Exchange or Google Workspace at the apex. |
 | `takeover_apex` | Receive at a name whose MX records point at another provider. opngw still never changes those records. |
@@ -81,7 +81,7 @@ reopens where it stopped:
 1. *Name and purpose*: the zone (your organization's domains as suggestions) and an optional
    subdomain; *Sending*, *Receiving* or *Sending and receiving*; for receiving, an optional
    subdomain to receive at and whether to receive where another provider's MX records are.
-2. *DNS*: *Automatic via* one of the tenant's Cloudflare or Technitium providers, or *Manual*.
+2. *DNS*: *Automatic via* one of the tenant's Cloudflare, Technitium or Hetzner providers, or *Manual*.
    Submitting this step adds the domain (and, with a provider, creates the records).
 3. *Records and plan*: every record the purpose needs with its last check, each value with a copy
    button and *Copy all records* as zone file lines for manual DNS; with automatic DNS, what the

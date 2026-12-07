@@ -1,13 +1,14 @@
 ---
 title: DNS records
 description: Manage A, AAAA, CNAME, TXT, MX, SRV, CAA and NS records through your tenant's DNS provider, which names you may write, and domain verification records opngw publishes and verifies for you.
-updated: 2026-12-05
+updated: 2026-12-07
 audience: developers
-tags: [dns, records, cloudflare, technitium, verification, txt, mx, srv, caa, ns]
+tags: [dns, records, cloudflare, technitium, hetzner, verification, txt, mx, srv, caa, ns]
 ---
 
-Once your tenant has a DNS provider that manages records – Cloudflare or a
-[Technitium DNS Server](../self-hosting/providers.md#technitium-dns-server) – opngw writes the
+Once your tenant has a DNS provider that manages records – Cloudflare, a
+[Technitium DNS Server](../self-hosting/providers.md#technitium-dns-server) or
+[Hetzner DNS](../self-hosting/providers.md#hetzner-dns) – opngw writes the
 usual record types into its zones, like Cloudflare's DNS
 ([ADR-0115](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0115-dns-records-of-every-type.md)).
 opngw marks every record it creates (`opngw-managed:<id>` in the record's comment) and only ever
