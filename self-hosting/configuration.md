@@ -716,7 +716,7 @@ self_service = false   # default
 max_per_user = 3       # optional; none: no limit
 ```
 
-With `self_service = true`, signed-in people create organizations in the tenant console and with
+With `self_service = true`, signed-in people create organizations through the tenant API and with
 `opngw org create`, and own them; `max_per_user` caps how many they may own when creating one.
 Platform administrators always create organizations in the platform console, whatever this says.
 `install.sh` writes this section from `--org-self-service true|false` and `--org-max-per-user <n>`

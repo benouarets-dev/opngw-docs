@@ -54,7 +54,8 @@ flowchart TB
 Platform administrators create organizations in the platform console. Where the installation
 allows it (`[organizations] self_service`, see
 [Configuration](../self-hosting/configuration.md#self-service-organizations)), signed-in people
-create their own in the tenant console or with the command line tool and become their owner:
+create their own with the command line tool or the API and become their owner (the tenant
+console has no form for it yet):
 
 ```sh
 opngw org create "Acme GmbH"            # slug acme-gmbh; --slug <slug>, --json
