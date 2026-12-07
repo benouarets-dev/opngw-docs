@@ -565,6 +565,23 @@ Stream pages' Content Security Policy then allows `https://<host>`; every other 
 strict policy, and moving between the Stream pages and the rest of the console loads a new page.
 Without the variable, the Stream pages only reach the console origin.
 
+## Turnstile challenges
+
+```toml title="control.toml"
+[hosting.challenges]                       # Turnstile-like widgets (ADR-0160); optional
+host = "challenges.example.com"            # the widget script, its iframe and siteverify
+listen = "0.0.0.0:8449"                    # this host for the gateways (plain HTTP, inside)
+upstream = ["control:8449"]                # that listener as the gateways reach it
+```
+
+With `host`, the gateways serve `https://<host>/turnstile/v0/api.js` and
+`https://<host>/turnstile/v0/siteverify` as a platform route (point its DNS record at the
+gateways; certificates come with `[acme]`), so Turnstile code only swaps
+`challenges.cloudflare.com` for it. `listen` serves this host's paths and nothing else, for
+gateways in another container; `upstream` names that listener, or without `listen` the management
+API. Without the section, the same paths answer under `/api/v1/turnstile/v0/` of the console
+origin.
+
 ## Internal DNS
 
 ```toml title="control.toml"

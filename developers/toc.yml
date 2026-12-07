@@ -55,6 +55,8 @@ items:
         href: images.md
       - name: Stream
         href: stream.md
+      - name: Turnstile
+        href: turnstile.md
       - name: SDK and Strata
         href: sdk.md
   - name: Messaging
