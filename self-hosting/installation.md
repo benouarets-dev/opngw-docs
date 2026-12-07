@@ -123,6 +123,8 @@ Point these names at the server before you run the installer, so that certificat
 | `--apns-topics <list>` | `com.opngw.app,com.opngw.authenticator` | Bundle ids devices may register with, comma separated; kept (`APNS_TOPICS`) |
 | `--push-relay-url <url>` | `https://apn.opngw.com` | The push relay; kept (`PUSH_RELAY_URL`) |
 | `--mfa-required-for-admins <b>` | `true` | `false` lets platform admins and organization owners/admins sign in without approving in the opngw app ([Sign-in approval](configuration.md#sign-in-approval)); kept (`MFA_REQUIRED_FOR_ADMINS`, or a value edited by hand in `control.toml`), so `--update` never switches it back on |
+| `--org-self-service <b>` | `false` | `true` lets signed-in people create organizations in the tenant console and with `opngw org create` ([Self-service organizations](configuration.md#self-service-organizations)); kept (`ORG_SELF_SERVICE`, or a value edited by hand in `control.toml`) |
+| `--org-max-per-user <n>` | no limit | Organizations one person may own through self-service; kept (`ORG_MAX_PER_USER`) |
 | `--acme-email <email>` | – | Contact for Let's Encrypt |
 | `--acme-staging` | off | Use the Let's Encrypt staging directory (testing) |
 | `--acme-directory <url>` | Let's Encrypt | ACME directory of another CA, such as a private one (https); no contact email needed |

@@ -51,8 +51,21 @@ flowchart TB
 
 ## Create organizations and tenants
 
-Organizations are created by the platform's administrators. Organization owners and admins then
-manage everything inside them.
+Platform administrators create organizations in the platform console. Where the installation
+allows it (`[organizations] self_service`, see
+[Configuration](../self-hosting/configuration.md#self-service-organizations)), signed-in people
+create their own in the tenant console or with the command line tool and become their owner:
+
+```sh
+opngw org create "Acme GmbH"            # slug acme-gmbh; --slug <slug>, --json
+```
+
+The API is `POST /api/v1/organizations` with `{"name", "slug"}`. Only interactive sign-ins may
+(a console session, the CLI login, the mobile app); management tokens get 403. With
+self-service off the answer is 403 `self_service_disabled`; a person who already owns
+`max_per_user` organizations gets 403 `organization_limit`; a taken slug gives 409. Every
+creation is audited as `organization.create`. Marking an organization as a platform organization
+stays in the platform console. Organization owners and admins then manage everything inside them.
 
 > [!NOTE]
 > **Self-hosting:** on your own installation, platform administrators create organizations in the

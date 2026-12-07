@@ -708,6 +708,21 @@ organization owners and admins must connect one; `required_for_admins = false` m
 for them too (labs, development). Recovery codes always skip the approval and are audited. `install.sh` writes this section from
 `--mfa-required-for-admins true|false` and keeps the value on `--update`.
 
+## Self-service organizations
+
+```toml title="control.toml"
+[organizations]
+self_service = false   # default
+max_per_user = 3       # optional; none: no limit
+```
+
+With `self_service = true`, signed-in people create organizations in the tenant console and with
+`opngw org create`, and own them; `max_per_user` caps how many they may own when creating one.
+Platform administrators always create organizations in the platform console, whatever this says.
+`install.sh` writes this section from `--org-self-service true|false` and `--org-max-per-user <n>`
+and keeps both on `--update` (also when edited by hand in `control.toml`). Background:
+[ADR-0165](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0165-self-service-organizations.md).
+
 ## In-dashboard updates
 
 ```toml title="control.toml"
