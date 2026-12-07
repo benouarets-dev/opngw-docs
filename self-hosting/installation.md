@@ -158,6 +158,7 @@ Point these names at the server before you run the installer, so that certificat
 | `--sandbox <off\|gvisor>` | `off` | `gvisor` installs the pinned gVisor release into the Docker Engine as runtime `runsc` (SHA-256 checked); components with `isolation: sandboxed` run under it ([Sandboxes](sandboxes.md)); kept |
 | `--sandbox-policy <available\|required\|preferred>` | `available` | `[hosting] sandbox`: when components run under gVisor; kept |
 | `--buildkit <rootless\|privileged>` | `rootless` | `privileged` only where rootless BuildKit cannot run, such as an LXC container (not for production) |
+| `--role builder` | – | Sets up the host as a builder node only (with `--join`, `--join-ca`, `--setup-key-file`); see [Builder nodes](runners.md#builder-nodes) |
 | `--configure-only` | off | Write configuration, keys and host firewall, then stop; start later with `docker compose up -d` |
 | `--non-interactive` | off | Fail instead of asking for missing values |
 | `--update`, `--version`, `--channel` | – | Update an installation (see [Updates](updates.md)) |
