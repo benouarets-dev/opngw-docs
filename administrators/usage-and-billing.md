@@ -1,7 +1,7 @@
 ---
 title: Usage and billing
 description: Show tenants what they use, sell plans with included requests and bandwidth, and collect payments through Stripe or Mollie without card data touching opngw.
-updated: 2026-12-04
+updated: 2026-12-07
 audience: administrators
 tags: [billing, usage, plans, invoices, stripe, mollie, dunning]
 ---
@@ -107,6 +107,9 @@ earlier:
 **Nothing is deleted in any state**: configuration, deployments, data and keys stay. A payment (or
 marking the invoice paid) lifts the state at once and the gateways serve everything again. State
 changes are in the audit log (`billing.state`). The platform console is never restricted.
+
+Deleting an organization ends its billing: see
+[Delete an organization](tenants-and-organizations.md#delete-an-organization).
 
 ## Audit
 

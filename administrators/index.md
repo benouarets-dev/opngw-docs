@@ -17,7 +17,7 @@ If you are new to opngw, read [Concepts](../get-started/concepts.md) first.
 ## Organization and access
 
 - [Organizations and tenants](tenants-and-organizations.md): the two levels of the tenancy model,
-  what each one owns, and data regions.
+  what each one owns, data regions, and deleting an organization.
 - [Members and roles](members-and-roles.md): organization and tenant roles, invitations, verified
   domains and console sign-in.
 - [Console single sign-on with SAML 2.0](saml.md): connect Entra ID, Okta, Keycloak or another

@@ -1488,3 +1488,32 @@ opngw grants revoke [OPTIONS] <ID>
 | Option | Description |
 | --- | --- |
 | `-y, --yes` | Do not ask |
+
+## opngw org
+
+Organizations: delete one with what it holds
+
+```text
+opngw org [OPTIONS] <COMMAND>
+```
+
+| Command | Description |
+| --- | --- |
+| `opngw org delete` | Delete an organization with its tenants, members, invitations, tokens and billing account. Only an owner of the organization or a platform administrator may. Applications, databases, buckets, managed DNS records, registry repositories, GitHub installations and verified domains stand in the way unless `--cascade` removes them too. Users stay [alias: rm] |
+
+### opngw org delete
+
+Delete an organization with its tenants, members, invitations, tokens and billing account. Only an owner of the organization or a platform administrator may. Applications, databases, buckets, managed DNS records, registry repositories, GitHub installations and verified domains stand in the way unless `--cascade` removes them too. Users stay
+
+```text
+opngw org delete [OPTIONS] <ORG>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<ORG>` | Organization id or slug |
+
+| Option | Description |
+| --- | --- |
+| `--cascade` | Remove the organization's resources too (applications are stopped first); running it again continues a cascade that stopped midway |
+| `-y, --yes` | Do not ask to type the organization's slug (needed without a terminal) |

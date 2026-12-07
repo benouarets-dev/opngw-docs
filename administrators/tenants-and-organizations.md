@@ -1,9 +1,9 @@
 ---
 title: Organizations and tenants
 description: How opngw separates customers and environments into organizations and tenants, and what each level owns.
-updated: 2026-12-04
+updated: 2026-12-07
 audience: administrators
-tags: [tenants, organizations, tenancy, data-regions]
+tags: [tenants, organizations, tenancy, data-regions, deletion]
 ---
 
 opngw organizes access in two levels. An **organization** is the company or team that uses the
@@ -82,8 +82,80 @@ candidates).
 
 Background: [ADR-0042](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0042-data-regions.md).
 
+## Delete an organization
+
+Deleting an organization removes it for good; there is no undo and no grace period.
+
+**Who may:** an owner of the organization, or a platform administrator. Organization admins and
+everyone else get `403`.
+
+**Where:** platform administrators delete organizations in the platform console. Owners use
+`opngw org delete <org>` (see [CLI commands](../reference/cli.md#opngw-org-delete)), or through the
+API: `GET /api/v1/organizations/{org}/deletion` lists what is left,
+`DELETE /api/v1/organizations/{org}` with `{"confirm": "<org slug>", "cascade": false}` deletes. The
+slug in `confirm` must match the organization's slug, otherwise the request fails with
+`400 confirmation_mismatch`.
+
+### Blockers
+
+An organization is deleted right away only if it holds none of these resources (in any of its
+tenants):
+
+| Kind | Resources |
+|---|---|
+| `applications` | Applications and their deployments |
+| `postgres` | Standalone PostgreSQL databases |
+| `databases` | SQLite databases |
+| `buckets` | Buckets and their objects |
+| `managed_dns_records` | DNS records that opngw manages at a DNS provider |
+| `registry_repositories` | Repositories of the image registry |
+| `github_installations` | Bound GitHub App installations |
+| `domains` | Verified domains |
+
+If any are left, the deletion fails with `409 organization_not_empty`, and the answer lists each
+kind with its count (`diagnostics.blockers`). Remove them first, or delete with `cascade: true`
+(`opngw org delete <org> --cascade`).
+
+### Cascade
+
+With `cascade`, opngw removes the resources itself, in this order:
+
+1. applications (their workloads are stopped first);
+2. standalone PostgreSQL databases;
+3. SQLite databases;
+4. buckets;
+5. DNS records managed at a provider;
+6. registry repositories, with all their manifests;
+7. GitHub installations (unbound, even while applications still referred to them);
+8. verified domains;
+9. the organization itself.
+
+If a cascade stops midway, for example because a provider does not answer, the resources not yet
+removed stay and the organization remains. Run the same deletion again; it continues where it
+stopped.
+
+### What goes and what stays
+
+The last step removes the organization with its tenants, members, invitations, management tokens,
+billing account and the rest of its tenants' configuration.
+
+**Users stay.** People keep their accounts and their memberships in other organizations.
+
+**Billing:** opngw charges invoices itself through recurring payments or mandates, so there is no
+provider subscription to cancel. The billing account goes with the organization, so no further
+charges are started. Invoices already issued stay in the books. Usage of the current, not yet
+invoiced period is not invoiced. The customer record at Stripe or Mollie stays there. An
+organization that is read-only for unpaid invoices (`402 billing_read_only`, see
+[Usage and billing](usage-and-billing.md#dunning)) can only be deleted by a platform administrator,
+from the platform console.
+
+**Audit:** every cascade step writes its own audit entry. The final entry, `organization.delete`,
+records the actor, the organization's id, slug and name, whether it cascaded and the counts per
+kind. It is kept after the organization is gone (see [Audit log and data retention](audit-and-retention.md)).
+
 ## Related pages
 
 - [Concepts](../get-started/concepts.md)
 - [Members and roles](members-and-roles.md)
 - [Moving a tenant](tenant-export.md)
+- [Usage and billing](usage-and-billing.md)
