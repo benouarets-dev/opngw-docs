@@ -37,7 +37,7 @@ curl -X POST "$API/streams" -H "Authorization: Bearer $OPNGW_TOKEN" -H 'Content-
 
 curl -X POST "$API/sinks" -H "Authorization: Bearer $OPNGW_TOKEN" -H 'Content-Type: application/json' -d '{
   "name": "lake", "type": "r2",
-  "format": { "type": "parquet", "compression": "snappy" },
+  "format": { "type": "parquet", "compression": "zstd" },
   "config": { "bucket": "analytics", "path": "events",
               "rolling_policy": { "interval_seconds": 300 } }
 }'
@@ -96,12 +96,8 @@ oldest has waited `rolling_policy.interval_seconds` (default 300) or the waiting
   `partitioning.time_pattern` (default `year=%Y/month=%m/day=%d`; `%Y %m %d %H %M %S` in UTC),
   `prefix` and `suffix` from `file_naming`. DuckDB, Spark and Trino read the Hive-style
   partitions as they are.
-- **Parquet** (the default) with `compression` `uncompressed`, `snappy`, `gzip` or `lz4`.
-  `zstd` (Wrangler's default) is written as snappy: opngw builds only pure-Rust code and the
-  Parquet library has no pure-Rust zstd encoder. Each file names its codec, so readers do not
-  notice. The sink reports the codec it writes (`"compression": "snappy"`) and, for a configured
-  `zstd`, the warning `zstd not supported, written as snappy` in `warnings`; without a `format`
-  a sink writes snappy Parquet. `row_group_bytes` bounds row groups.
+- **Parquet** (the default) with `compression` `zstd` (the default, as Wrangler's),
+  `uncompressed`, `snappy`, `gzip` or `lz4`. `row_group_bytes` bounds row groups.
 - **JSON**: one object per line, `compression` `uncompressed` or `gzip` (`.json.gz`);
   timestamps as RFC 3339 or, with `timestamp_format: unix_millis`, milliseconds; decimals as
   numbers or, with `decimal_encoding: string`, text.
@@ -175,8 +171,8 @@ The bucket's catalog must be enabled. The first batch creates the namespace (def
 `default`, dots separate levels) and the table from the pipeline's output columns: unpartitioned,
 unsigned integers as `long`, timestamps as `timestamptz` in microseconds. Into an existing table,
 output columns go by name, and rows whose values do not fit its columns are dropped; the table
-must be unpartitioned. Each batch is one Parquet file (snappy, whatever the sink's `format`
-says; the sink reports snappy) and one append snapshot; a batch
+must be unpartitioned. Each batch is one Parquet file (the sink's `compression`, default
+zstd) and one append snapshot; a batch
 written again after an interruption is not appended twice.
 
 opngw reads manifests in Avro with the null or deflate codec (Iceberg's default); manifests
