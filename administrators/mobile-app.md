@@ -70,8 +70,8 @@ itself once the request is approved, denied or expired. If you have several requ
 stays until the last one is answered.
 
 Signing in on the phone itself? On a phone or tablet browser the approval page also offers
-**Approve in the opngw app** (and **Use Authenticator instead**) and opens the app by itself once
-per request. The app shows the same details and asks for Face ID; there is no number to pick. This
+a button that opens the app you used last (the opngw app or Authenticator; the other one is
+offered instead) and opens it by itself once per request. The app shows the same details and asks for Face ID; there is no number to pick. This
 works only when the phone signs in from the same network address as the browser, otherwise the
 app falls back to the number. The link is valid for two minutes and once; the audit log records
 `mfa.approve` with `method` `handoff` instead of `number`.
