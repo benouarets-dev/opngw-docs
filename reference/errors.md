@@ -92,6 +92,7 @@ Errors of the management API are JSON with a stable code and a human-readable me
 | 429 | `too_many` | Too many attempts; try again later |
 | 500 | `internal` | Unexpected error; the control plane log has details |
 | 502 | `repository_unreachable`, `github_unreachable`, `runner_unavailable` | An upstream service did not answer |
+| 503 | `busy` | The control plane's database stayed locked or contended past its wait (SQLite busy, PostgreSQL serialization failure or lock timeout, no free connection); `Retry-After: 2`, safe to retry. `opngw deploy --wait` retries it by itself |
 | 503 | `unavailable` | A service the request needs is not available |
 
 ## Email sending
