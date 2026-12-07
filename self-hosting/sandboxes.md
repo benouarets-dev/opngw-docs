@@ -37,8 +37,8 @@ gVisor's kernel. The probe runs:
 - at start, so after every agent update;
 - every 6 hours.
 
-The runner reports the outcome with every report. The platform console's **Nodes** page shows
-whether a runner is verified.
+The runner sends the outcome with every report. The control plane treats a runner as verified
+while its last report says the probe passed. The changes appear in the audit log.
 
 When a verified runner fails its probe:
 
