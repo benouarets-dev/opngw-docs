@@ -112,7 +112,7 @@ Point these names at the server before you run the installer, so that certificat
 | `--console-domain`, `--platform-domain` | `app.<domain>`, `admin.<domain>` | Domains of the consoles |
 | `--registry-domain` | `registry.<domain>` | Image registry of the organizations |
 | `--storage-domain`, `--database-domain` | `s3.<domain>`, `db.<domain>` | Public endpoints of object storage and SQLite |
-| `--public-storage`, `--public-database` | off | Also publish them for tools outside the installation; give them again with `--update` to keep them |
+| `--public-storage`, `--public-database` | off | Also publish them for tools outside the installation; give them again with `--update` to keep them. `--public-storage` also sets `[hosting] storage_endpoint`, the S3 endpoint external Iceberg clients (PyIceberg, DuckDB, Spark) get from a bucket's catalog; without it they cannot load tables |
 | `--public-bucket-domain <fqdn>` | – | Managed public URLs of buckets, `https://<bucket id>.<fqdn>` ([Object storage](../developers/storage.md#public-buckets-and-custom-domains)); custom domains of buckets work without it |
 | `--stream-host <fqdn>` | – | [Stream](../developers/stream.md): playback, upload URLs and the transcoders' job API on this host, transcoding with the release's `opngw-transcoder` image; writes `[hosting.stream]` and is kept for updates |
 | `--apple-app-ids <list>` | – | App IDs of the opngw iOS app (`<team id>.<bundle id>`, comma separated, e.g. `4RBG3Z66U3.com.opngw.app`); the tenant console serves them as `/.well-known/apple-app-site-association`, so the app opens the console's device, grant and GitHub return links (Universal Links); kept for updates (`APPLE_APP_IDS` in `.env`) |

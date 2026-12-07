@@ -99,7 +99,9 @@ oldest has waited `rolling_policy.interval_seconds` (default 300) or the waiting
 - **Parquet** (the default) with `compression` `uncompressed`, `snappy`, `gzip` or `lz4`.
   `zstd` (Wrangler's default) is written as snappy: opngw builds only pure-Rust code and the
   Parquet library has no pure-Rust zstd encoder. Each file names its codec, so readers do not
-  notice. `row_group_bytes` bounds row groups.
+  notice. The sink reports the codec it writes (`"compression": "snappy"`) and, for a configured
+  `zstd`, the warning `zstd not supported, written as snappy` in `warnings`; without a `format`
+  a sink writes snappy Parquet. `row_group_bytes` bounds row groups.
 - **JSON**: one object per line, `compression` `uncompressed` or `gzip` (`.json.gz`);
   timestamps as RFC 3339 or, with `timestamp_format: unix_millis`, milliseconds; decimals as
   numbers or, with `decimal_encoding: string`, text.
@@ -151,7 +153,11 @@ print(catalog.load_table("web.clicks").scan().to_arrow())
 ```
 
 Loading a table answers with the S3 endpoint and an access key for the bucket, so clients read
-and write the files directly. Namespaces, tables (create, load, commit, rename, register, drop
+and write the files directly. The endpoint is the installation's public object storage: on a
+self-hosted installation the operator publishes it with `install.sh --public-storage`
+(`https://s3.<domain>`). Without it the catalog never hands out the internal endpoint, which
+clients outside cannot reach: creating, registering and loading a table answer `422` naming
+`--public-storage`, while namespaces, listings, pipelines into tables and R2 SQL keep working. Namespaces, tables (create, load, commit, rename, register, drop
 with or without purge) and every commit requirement of format version 2 work; a commit whose
 requirements no longer hold answers `409` and the client retries.
 
@@ -169,7 +175,8 @@ The bucket's catalog must be enabled. The first batch creates the namespace (def
 `default`, dots separate levels) and the table from the pipeline's output columns: unpartitioned,
 unsigned integers as `long`, timestamps as `timestamptz` in microseconds. Into an existing table,
 output columns go by name, and rows whose values do not fit its columns are dropped; the table
-must be unpartitioned. Each batch is one Parquet file (snappy) and one append snapshot; a batch
+must be unpartitioned. Each batch is one Parquet file (snappy, whatever the sink's `format`
+says; the sink reports snappy) and one append snapshot; a batch
 written again after an interruption is not appended twice.
 
 opngw reads manifests in Avro with the null or deflate codec (Iceberg's default); manifests
