@@ -1,7 +1,7 @@
 ---
 title: "API: ACME"
 description: "ACME accounts, orders and the internal ACME server."
-updated: 2026-12-06
+updated: 2026-12-07
 audience: [developers, administrators, operators]
 tags: [reference, api, acme]
 ---

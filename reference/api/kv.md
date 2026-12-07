@@ -1,7 +1,7 @@
 ---
 title: "API: KV"
 description: "KV namespaces of an application environment: keys and values."
-updated: 2026-12-05
+updated: 2026-12-07
 audience: [developers, administrators, operators]
 tags: [reference, api, kv]
 ---

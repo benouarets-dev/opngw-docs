@@ -1,7 +1,7 @@
 ---
 title: "API: firewall"
 description: "Custom firewall rules and named lists (draft)."
-updated: 2026-12-05
+updated: 2026-12-07
 audience: [developers, administrators, operators]
 tags: [reference, api, firewall]
 ---

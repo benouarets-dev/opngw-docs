@@ -1,7 +1,7 @@
 ---
 title: "API: Database changes"
 description: "Database change streams of an application environment: streams, pending events, webhooks and their deliveries."
-updated: 2026-12-05
+updated: 2026-12-07
 audience: [developers, administrators, operators]
 tags: [reference, api, changes]
 ---

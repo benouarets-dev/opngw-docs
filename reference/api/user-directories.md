@@ -1,7 +1,7 @@
 ---
 title: "API: user directories"
 description: "User directories, their applications, organizations and people."
-updated: 2026-12-05
+updated: 2026-12-07
 audience: [developers, administrators, operators]
 tags: [reference, api, user-directories]
 ---

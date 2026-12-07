@@ -1,7 +1,7 @@
 ---
 title: "API: SSO"
 description: "Console single sign-on and SCIM."
-updated: 2026-12-05
+updated: 2026-12-07
 audience: [developers, administrators, operators]
 tags: [reference, api, sso]
 ---

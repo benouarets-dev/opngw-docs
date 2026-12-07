@@ -1,7 +1,7 @@
 ---
 title: "API: workflows"
 description: "Workflow instances of an application environment: start, inspect, pause, resume, retry, restart, terminate, send events."
-updated: 2026-12-05
+updated: 2026-12-07
 audience: [developers, administrators, operators]
 tags: [reference, api, workflows]
 ---

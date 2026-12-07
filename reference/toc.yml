@@ -43,12 +43,24 @@ items:
         href: api/email.md
       - name: Billing
         href: api/billing.md
-      - name: Email routing
+      - name: Email-routing
         href: api/email-routing.md
       - name: Logs
         href: api/logs.md
       - name: Browser
         href: api/browser.md
+      - name: Stream
+        href: api/stream.md
+      - name: Pipelines
+        href: api/pipelines.md
+      - name: Iceberg
+        href: api/iceberg.md
+      - name: Realtime
+        href: api/realtime.md
+      - name: Analytics_engine
+        href: api/analytics-engine.md
+      - name: Turnstile
+        href: api/turnstile.md
       - name: ACME
         href: api/acme.md
       - name: APIs

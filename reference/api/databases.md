@@ -1,7 +1,7 @@
 ---
 title: "API: databases"
 description: "SQLite databases and their tokens, managed PostgreSQL instances."
-updated: 2026-12-06
+updated: 2026-12-07
 audience: [developers, administrators, operators]
 tags: [reference, api, databases]
 ---
@@ -59,7 +59,7 @@ management API; see the [API overview](index.md) for authentication and versions
 | `PATCH` | `/api/v1/tenants/{tenant}/postgres/{instance}/editor/indexes/{schema}/{name}` | Renames an index. |
 | `DELETE` | `/api/v1/tenants/{tenant}/postgres/{instance}/editor/indexes/{schema}/{name}` | Drops an index. |
 | `POST` | `/api/v1/tenants/{tenant}/postgres/{instance}/editor/policies` | Creates a row level security policy. |
-| `PATCH` | `/api/v1/tenants/{tenant}/postgres/{instance}/editor/policies/{schema}/{table}/{name}` | Changes a policy: its roles, `using`, `with_check` and name. |
+| `PATCH` | `/api/v1/tenants/{tenant}/postgres/{instance}/editor/policies/{schema}/{table}/{name}` | Changes a policy: its roles, `using`, `with_check` and name. `using` and `with_check` are absent (unchanged), `null` (removed) or an expression (set); a removal reads the policy from the catalog and answers `DROP POLICY` and `CREATE POLICY` (one transaction), since `ALTER POLICY` cannot remove an expression. |
 | `DELETE` | `/api/v1/tenants/{tenant}/postgres/{instance}/editor/policies/{schema}/{table}/{name}` | Drops a policy. |
 | `POST` | `/api/v1/tenants/{tenant}/postgres/{instance}/editor/query` | Runs one statement on a PostgreSQL instance: in `BEGIN READ ONLY` and rolled back unless `write` (refused with `403 read_only` when it would write, as on SQLite); as the application role unless `role: owner` (never the superuser). |
 | `GET` | `/api/v1/tenants/{tenant}/postgres/{instance}/editor/schema` | The structure of a PostgreSQL schema (`public` by default): tables and views with columns, indexes, foreign keys, row level security and policies, read from the catalog in one read-only statement as the owner role; with the instance's roles for policies. |

@@ -1,7 +1,7 @@
 ---
 title: "API: queues"
 description: "Queues of an application environment: messages, deliveries, purge and redrive."
-updated: 2026-12-05
+updated: 2026-12-07
 audience: [developers, administrators, operators]
 tags: [reference, api, queues]
 ---

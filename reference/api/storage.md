@@ -1,7 +1,7 @@
 ---
 title: "API: storage"
 description: "Object storage buckets and access keys."
-updated: 2026-12-06
+updated: 2026-12-07
 audience: [developers, administrators, operators]
 tags: [reference, api, storage]
 ---
