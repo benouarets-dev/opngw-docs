@@ -1,7 +1,7 @@
 ---
 title: Deployments
 description: Deploy an application environment, follow the rollout, read logs and roll back.
-updated: 2026-12-06
+updated: 2026-12-07
 audience: developers
 tags: [applications, deployments, rollback, logs]
 ---
@@ -214,8 +214,9 @@ the application.
 | `DELETE /api/v1/tenants/{tenant}/applications/{id}/secrets/{environment}/{name}` | Delete |
 | `GET /api/v1/tenants/{tenant}/applications/{id}/deployments?offset=&limit=` | History, newest first |
 | `POST /api/v1/tenants/{tenant}/applications/{id}/deployments` | `{ "environment", "images": { "<component>": "<ref@sha256:…>" } }` |
-| `GET /api/v1/tenants/{tenant}/applications/{id}/deployments/{deployment}` | Status and containers |
+| `GET /api/v1/tenants/{tenant}/applications/{id}/deployments/{deployment}` | Status, containers and, with a DNS binding, `dns` |
 | `POST /api/v1/tenants/{tenant}/applications/{id}/deployments/{deployment}/redeploy` | Rollback |
+| `POST /api/v1/tenants/{tenant}/applications/{id}/deployments/{deployment}/dns-sync` | Publish a live deployment's hosts in DNS again; answers the DNS status ([Environments](environments.md#publish-the-hosts-in-dns)) |
 | `GET /api/v1/tenants/{tenant}/applications/{id}/logs?component=&environment=&tail=` | Recent container output |
 | `GET /api/v1/tenants/{tenant}/applications/{id}/logs/stream?component=&environment=` | Live container output (SSE) |
 | `GET /api/v1/tenants/{tenant}/applications/{id}/deployments/{deployment}/events` | Deployment progress (SSE) |
@@ -230,6 +231,8 @@ Secrets need `config:write`, deployments `config:deploy`. Audit actions:
 | `422 missing_inputs` | One missing secret or variable per line |
 | `409 no_runner` | No approved runner can take the environment |
 | `409 no_isolate_runner` | The environment has isolates but no runner supports them |
+| `409 not_live` | `dns-sync`: the deployment did not succeed |
+| `409 no_dns_binding` | `dns-sync`: the environment has no DNS binding |
 
 ## Limits
 

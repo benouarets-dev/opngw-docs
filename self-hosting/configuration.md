@@ -1,7 +1,7 @@
 ---
 title: Configuration
 description: The essential settings of control.toml, including the platform API, sessions, ACME, user directories, mail, email sending and routing, hosting and mobile app notifications.
-updated: 2026-12-05
+updated: 2026-12-07
 audience: operators
 tags: [configuration, control-toml, gateway-toml, settings]
 ---
@@ -513,6 +513,8 @@ pull_registry = "localhost:5000"           # runners pull from here
 backup_endpoint = "http://storage:9000"    # database backups; none without it
 storage_quota_bytes = 107374182400         # per tenant in buckets; no limit without it
 sandbox = "available"                      # gVisor policy: available, required, preferred (ADR-0169)
+dns_target = "gateways.example.com"        # DNS bindings publish hosts as CNAME to this name
+# dns_addresses = ["203.0.113.10", "2001:db8::10"]   # or A/AAAA, at most one per family
 
 [hosting.bindings]                         # data services only inside the installation (ADR-0083)
 address = "gateway:7443"                   # the gateways' bindings listener
@@ -524,6 +526,13 @@ upstream = ["storage:9000"]                # storage nodes as the gateways reach
 domain = "pub.example.com"                 # managed URLs https://<bucket id>.pub.example.com; none without it
 rate_limit_per_minute = 1200               # per client address on managed URLs
 ```
+
+`dns_target` and `dns_addresses` say where the gateways are for applications that publish their
+hosts through a DNS binding (ADR-0165 §3, `environments.<env>.dns` in `opngw.yaml`). With
+`dns_target`, hosts become `CNAME` records to it; with `dns_addresses` (no loopback, multicast or
+unspecified address), `A`/`AAAA` records, which the zone apex needs; with both, the apex takes the addresses and every
+other host the `CNAME`. Without either, setting a
+binding is refused with `dns_target_missing`.
 
 Public buckets serve objects through the gateways, which sign each `GET`/`HEAD` with the bucket's
 read-only key; `install.sh` writes `[hosting.public_buckets]` with `upstream`, and `domain` with

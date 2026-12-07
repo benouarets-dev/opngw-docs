@@ -1,9 +1,9 @@
 ---
 title: Environments
-description: Branches per environment, overrides, replica changes without a commit, and scale to zero.
-updated: 2026-12-04
+description: Branches per environment, overrides, DNS records for the hosts, replica changes without a commit, and scale to zero.
+updated: 2026-12-07
 audience: developers
-tags: [applications, environments, replicas, scale-to-zero]
+tags: [applications, environments, dns, replicas, scale-to-zero]
 ---
 
 An environment is one running copy of an application, such as `production` or `staging`, with its
@@ -67,6 +67,55 @@ On an installation whose own PKI issues the route certificates (lab and private 
 application containers trust its root CA: `NODE_EXTRA_CA_CERTS` and `SSL_CERT_DIR` point to
 `/etc/opngw-trust/opngw-root-ca.pem` unless the application sets them, so Node.js and Go reach
 the application's own hosts over HTTPS. Other runtimes can read that file.
+
+## Publish the hosts in DNS
+
+An environment can publish its route hosts through a DNS provider of the tenant
+([ADR-0165](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0165-hetzner-dns-and-the-deployment-dns-binding.md)):
+after every successful deployment opngw writes one record per host, pointing at the
+installation's gateways.
+
+```yaml title="opngw.yaml"
+environments:
+  production:
+    dns:
+      provider: cloudflare         # name of a DNS provider of the tenant
+      zone: example.com            # the zone the hosts are published in
+```
+
+- Only the environment's own route hosts are published, after the `hosts` mapping above. Each
+  host must lie in the zone and belong to the tenant ([DNS records](../dns.md#which-names-you-can-write));
+  otherwise its row says `conflict` and nothing is written for it. Wildcard hosts are skipped.
+- A host becomes a `CNAME` to the gateways' name, or `A`/`AAAA` records to their addresses,
+  whichever the operator configured. The zone apex needs addresses.
+- A redeploy with the same hosts writes nothing. Hosts that are gone are deleted, but only
+  records opngw wrote and whose value is still its own; records written by hand are never
+  changed. Removing the binding deletes them the same way.
+- DNS problems never fail a deployment. The deployment carries a DNS status
+  (`synced`, `pending`, `conflict` or `error`) with one row per record; the next deployment, the
+  console's **Sync DNS** button or `opngw deployments dns-sync <id>` try again.
+- Pull request previews are not published.
+
+Without `dns` in the manifest, the binding can be set in the console (**Environments → DNS**) or
+through the API; while the manifest declares one, the API refuses changes with
+`409 dns_in_manifest`:
+
+```http
+PATCH /api/v1/tenants/{tenant}/applications/{id}/environments/{environment}
+Content-Type: application/json
+
+{ "dns": { "provider": "cloudflare", "zone": "example.com" } }
+```
+
+- `provider` is the provider's name or id; a provider of another tenant is `404`.
+- `"dns": null` removes the binding; a body without `dns` changes nothing.
+- It needs `config:write` and is audited as `application.dns_binding.set` and
+  `application.dns_binding.delete`; each record write as `dns.record.write` and
+  `dns.record.delete`.
+- `422 dns_target_missing`: the installation has no `[hosting] dns_target` or
+  `dns_addresses` ([configuration](../../self-hosting/configuration.md#hosted-applications)).
+- `422 invalid_dns_binding`: the zone is not a domain, or the provider cannot manage records
+  (webhook providers only answer DNS-01 challenges).
 
 ## Change replicas without a commit
 
