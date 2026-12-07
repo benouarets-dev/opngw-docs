@@ -284,6 +284,23 @@ A monorepo is one application per directory with a Wrangler file: `opngw transla
 translates them all and resolves service bindings to sibling directories
 ([Monorepos](../developers/applications/workers.md#monorepos-several-wrangler-files)).
 
+## Runtime compatibility
+
+The diagnostics below check the **configuration**. Two more checks look at what the Worker
+**runs with** (ADR-0166):
+
+- **The build** reads the bundle's imports from esbuild's metafile (Wrangler's dry run with
+  `--metafile`) and checks each `cloudflare:` and `node:` module against the workerd release opngw
+  ships. A module it cannot run stops the build with
+  `opngw: <code>: module:<specifier>: imported by <file>; <fix>`. The report is in the image at
+  `/opngw/runtime.json`.
+- **A new deployment** (and the translation, so `opngw translate` and the console's import) checks
+  that the installation has what each binding needs: a storage node for R2 buckets, a database node
+  for D1, the bindings proxy for KV, Queues and Analytics Engine, the bindings API for Workflows,
+  Images, Stream, Media and Realtime, `[email]` for `send_email`. What is missing comes back at
+  once as `422 runtime_incompatible` with `diagnostics`. Deployments that already run are never
+  stopped by it.
+
 ## Diagnostics
 
 Every diagnostic has `level` (`error`, `warning`, `info`), `path` (Wrangler's key path), `code`,
@@ -487,3 +504,37 @@ into `vars`, or give the Worker its own directory and name.
 ### unknown_key (warning)
 
 A key neither Wrangler nor opngw knows; check for a typo.
+
+<a id="unsupported_runtime_module"></a>
+
+### unsupported_runtime_module (error, build)
+
+The bundle imports a `cloudflare:` module that the workerd release opngw ships does not have, or
+one opngw does not offer yet (`cloudflare:ai`, until M30). The message lists the `cloudflare:`
+modules opngw runs. Remove the import.
+
+<a id="node_module_without_compat"></a>
+
+### node_module_without_compat (error, build)
+
+The bundle imports a Node.js module (`node:fs`, or a bare built-in such as `path`) without Node.js
+compatibility. Set `compatibility_flags = ["nodejs_compat"]` in the Wrangler configuration
+(`node:async_hooks` alone also works with `nodejs_als`).
+
+<a id="unsupported_node_module"></a>
+
+### unsupported_node_module (error, build)
+
+The bundle imports a `node:` module that workerd does not have. Remove it, or use a package that
+does not need it.
+
+<a id="binding_unavailable"></a>
+
+### binding_unavailable (error, deployment)
+
+A binding needs something this installation does not have; the message names it and how to add
+it: an approved storage node (R2), an approved database node (D1), `[hosting.bindings]` (KV,
+Queues, Analytics Engine, standalone PostgreSQL), `[hosting.bindings] control` (Workflows, Images,
+Stream, Media, Realtime, `send_email`), `[email]` (`send_email`) or the vault. The deployment is
+refused with `422 runtime_incompatible` before anything is provisioned; what already runs keeps
+running.
