@@ -18,6 +18,11 @@ The quickest way: in the console, open **Settings → Sign-in & security → Mob
 QR code with the phone's camera or in the app. The app connects to your account without asking for
 an address. A code is valid for five minutes and works once; **New code** replaces it.
 
+After the scan the console shows a number, and the app offers three. Pick the console's number in
+the app within ten minutes: only then is the phone connected. A wrong number, **Cancel** in the app
+or no answer in time ends the pairing; the console then offers a new code. A phone that was scanned
+but not confirmed neither receives notifications nor counts as a connected device.
+
 The QR code holds a link `https://<console>/app/connect?code=…` (or `/authenticator/connect?code=…`).
 On the phone the app opens it; a desktop browser shows a note to scan it with the phone instead. The
 app reads the installation's addresses from `https://<console>/.well-known/opngw-configuration`
@@ -37,10 +42,16 @@ Authenticator only approves your sign-ins; it cannot open applications or tenant
 The app acts with your rights in every organization and tenant. It cannot create management tokens
 or change passkeys, recovery codes or sessions; use the console for those.
 
-## Signed-in devices
+## Connected devices
 
-**Settings → Sessions** in the console lists the app's sign-ins with their device names and when
-they were last used. **Sign out** ends one; the app then asks you to sign in again. Signing out in
+**Settings → Sign-in & security → Mobile apps** lists your connected phones (opngw app and
+Authenticator): name, status, when it was paired and last used, and whether it receives
+notifications. **Remove** disconnects one: its sign-in ends and it no longer gets notifications.
+The platform console shows the same under its settings, and platform administrators can look up
+the devices of any account by e-mail address on the **Privacy** page (read-only).
+
+**Settings → Sessions** in the console also lists the app's sign-ins with their device names and
+when they were last used. **Sign out** ends one; the app then asks you to sign in again. Signing out in
 the app does the same. A sign-in ends by itself 90 days after its last use.
 
 ## Notifications
