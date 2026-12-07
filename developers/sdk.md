@@ -735,6 +735,26 @@ files.deleteVersion("doc.txt", v1.versionId());
 A listing's `limit` counts keys: a page ends after a key's last version. Without versioning the
 version ids are absent and the listing names every object's version `"null"`.
 
+<a id="components"></a>
+
+### Components
+
+The other components of the environment come from `OPNGW_COMPONENTS` (opngw ADR-0162): name,
+`host`, `port`, `protocol` (`http`, `http2`, `grpc`, `tcp`), `url` (not for `tcp`) and `address`
+(`host:port`, the gRPC target). Without the variable there are none; a newer description version
+than the SDK knows is an error, so update the SDK.
+
+| Language | List | One component |
+| --- | --- | --- |
+| TypeScript | `components()` | `component("api").url` |
+| Go | `opngw.Components()` | `opngw.LookupComponent("api")` → `.URL`, `.Address()` |
+| Python | `components()` | `component("api").url` |
+| Rust | `components()?` | `component("api")?.url` |
+| C# | `Components.FromEnvironment()` | `Components.Get("api").Url` |
+| Java | `Components.fromEnv()` | `Components.get("api").url()` |
+
+The names resolve only inside the environment's private network; browsers never see them.
+
 ### The identity header
 
 `verifyIdentity` checks the signed [identity header](identity-header.md): EdDSA, the key named by

@@ -61,6 +61,23 @@ Without `resources` a container gets 1 GiB of memory and one CPU core.
   Containers created before the installation enabled internal DNS get it with the next deployment.
   Public names resolve through the same resolver, by default through Cloudflare (the operator may
   choose other resolvers); workers, jobs and builds use it as well.
+- `OPNGW_COMPONENTS` describes the other components the container reaches by name, with their
+  port and protocol (opngw ADR-0162), so code does not repeat them:
+
+  ```json
+  {"version": 1, "components": {
+    "api":   {"host": "api",   "port": 8080, "protocol": "http", "url": "http://api:8080"},
+    "rpc":   {"host": "rpc",   "port": 9000, "protocol": "grpc", "url": "http://rpc:9000"},
+    "cache": {"host": "cache", "port": 6379, "protocol": "tcp"}
+  }}
+  ```
+
+  Listed are components with a `port` that run as containers; workflows, isolates, workers that
+  are only built (`replicas: 0`) and databases (reached through their [bindings](../bindings.md))
+  are not. Every SDK reads it: `component("api").url`, or `.address` (`host:port`) as a gRPC
+  target ([SDK](../sdk.md#components)). The names exist only inside the environment's network:
+  browser code calls a public route or a same-origin proxy instead. Runners pass the variable from
+  opngw-agent 0.1.6.
 - `start` replaces the image's `CMD`.
 - `OPNGW_APPLICATION`, `OPNGW_ENVIRONMENT`, `OPNGW_COMPONENT` and `OPNGW_REPLICA` are set.
 - Listen on the declared port on all interfaces of the container.
