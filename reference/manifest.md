@@ -47,7 +47,7 @@ A manifest is at most 256 KiB.
 | `release.timeout` | `api`, `application`, `worker` | Default `10m`, at most `1h` |
 | `port` | `api`, `application`, `worker` | 1–65535; required unless the preset has one |
 | `protocol` | `api`, `application`, `worker` | `http` (default), `http2`, `grpc` or `tcp` |
-| `replicas` | all but `workflow` | 1–100, default 1; `isolate`: only 1 |
+| `replicas` | all but `workflow` | 1–100, default 1; `isolate`: only 1; `worker`: 0 builds the image without starting it, for other components (`${OPNGW_IMAGE_<component>}`) |
 | `resources.cpu` | all | Cores: `"500m"`, `"0.5"`, `"2"` (10m–64) |
 | `resources.memory` | all | `"512Mi"`, `"2Gi"`; default 1 GiB; `isolate`: 16Mi–512Mi, default 128Mi |
 | `health.path` | `api`, `application`, `worker` | Readiness check path (HTTP) |
@@ -127,7 +127,9 @@ A secret without `generate` or `value` is asked for once per environment.
 | `default` | Used when no value is set; without it the value is asked for |
 
 Provided in component values: `${OPNGW_IDENTITY_AUDIENCE}`, `${OPNGW_APPLICATION}`,
-`${OPNGW_ENVIRONMENT}`, `${OPNGW_COMPONENT}`. `$${` is a literal `${`.
+`${OPNGW_ENVIRONMENT}`, `${OPNGW_COMPONENT}`, and `${OPNGW_IMAGE_<component>}`: the image the
+deployment runs for a component of the application, pinned by digest (built or given). `$${` is a
+literal `${`.
 
 ## Resource
 

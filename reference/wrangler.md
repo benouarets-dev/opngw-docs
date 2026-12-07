@@ -57,7 +57,7 @@ without Vite needs a `wrangler.jsonc` (diagnostic [`cloudflare_config_ts`](#clou
 | `browser` (`binding`) | `kind: browser` resource named after the binding: headless Chromium on the runners for `@cloudflare/puppeteer`, `@cloudflare/playwright` and quick actions ([Browser Run](../developers/browser.md)); `remote` is ignored |
 | `worker_loaders` (`binding`) | workerd's Worker Loader binding: `env.LOADER.get(id, () => ({ compatibilityDate, mainModule, modules, env, globalOutbound }))` loads a Worker from code into the same isolate host ([Worker Loaders](#worker-loaders)) |
 | `dispatch_namespaces` (`binding`, `namespace`, `outbound`) | Workers for Platforms: a hidden `kind: kv` resource `dispatch-<namespace>` holds the user Workers you upload through the [dispatch API](#dispatch-namespaces); `env.<binding>.get(name)` runs them; `outbound` becomes a hidden `kind: service` resource `dispatch-outbound-<service>` ([dispatch namespaces](#dispatch-namespaces)) |
-| `containers` (`class_name`, `image`, `instance_type`, `max_instances`) | the Durable Object class gets `ctx.container`: one container of `image` (a registry reference) per object, in the environment's network, with the instance type's memory and CPU (`OPNGW_CONTAINERS`; [containers](#containers)) |
+| `containers` (`class_name`, `image`, `image_build_context`, `image_vars`, `instance_type`, `max_instances`) | the Durable Object class gets `ctx.container`: one container of `image` (a registry reference, or a Dockerfile opngw builds) per object, in the environment's network, with the instance type's memory and CPU (`OPNGW_CONTAINERS`; [containers](#containers)) |
 | `pipelines` (`binding`, `pipeline`) | a hidden `kind: queue` resource `pipeline-<pipeline>` the Worker consumes itself and a hidden bucket `pipelines`: `env.<binding>.send(records)` ends up as gzip NDJSON files in the bucket ([pipelines](#pipelines)) |
 | `tail_consumers` (`service`, `environment`) | a `kind: service` resource `tail-<service>` per consumer, kept out of `env`: after each invocation the runner sends the Worker's trace events (logs, exceptions, outcome, the event) to the consumer's `tail(events, env, ctx)` ([Tail Workers](#tail-workers)) |
 | `assets` | served by the runner: `html_handling` (its redirects answer `308`, where Cloudflare answers `307`), `not_found_handling`, `run_worker_first`, `_headers`, `_redirects` |
@@ -187,7 +187,24 @@ unchanged:
 ```
 
 `image` is an image reference the runner pulls (a public image, or one in a registry the
-runner's Docker is logged in to). `instance_type`: `lite` (256 MiB, 1/16 vCPU, the default),
+runner's Docker is logged in to), or a Dockerfile or build directory that opngw builds from the
+repository with every deployment, like the Worker:
+
+```json
+"containers": [
+  { "class_name": "AppContainer", "image": "./Dockerfile" },
+  { "class_name": "Tools", "image": "./tools/Dockerfile", "image_build_context": ".", "image_vars": { "VERSION": "2" } }
+]
+```
+
+A build path starts with `./` (or ends with `/`, or names a file containing `Dockerfile`) and stays
+inside the project, relative to the Wrangler configuration; a directory holds a `Dockerfile`. The
+build context is `image_build_context`, else the Dockerfile's directory, and contains the
+Dockerfile; `image_vars` are build arguments. Each such class becomes a component
+`container-<class>` (`kind: worker`, `replicas: 0`: built, never started), and
+`OPNGW_CONTAINERS` names its image as `${OPNGW_IMAGE_container-<class>}`. A project configured
+with `cloudflare.config.ts` gives an image reference instead (the configuration is only known
+after the builds). `instance_type`: `lite` (256 MiB, 1/16 vCPU, the default),
 `basic` (1 GiB, 1/4), `standard-1` (4 GiB, 1/2), `standard-2` (6 GiB, 1), `standard-3` (8 GiB, 2),
 `standard-4` (12 GiB, 4), or `{ vcpu, memory_mib }` within those bounds. `max_instances` is 1 to
 20 (default 10): a further object's start fails with `there is no container instance that can be
@@ -197,9 +214,7 @@ The runner starts the container when the object calls `ctx.container.start()` an
 `destroy()` (the `Container` class does after `sleepAfter`), in the environment's network: it
 reaches what the environment's components reach, and `getTcpPort(port).fetch()` reaches its port.
 
-Limits: an image built from a Dockerfile (`image: "./Dockerfile"`, `image_build_context`,
-`image_vars`) is refused with [`unsupported_binding`](#unsupported_binding) (ROADMAP M23): build
-and push the image, then give its reference. `enableInternet: false`, outbound interception
+Limits: `enableInternet: false`, outbound interception
 (`outboundByHost`, `interceptOutboundHttp…`), `connect()` to a port and WebSocket upgrades to a
 port are not supported; disk sizes are not limited; rollout and scheduling settings have no
 effect; containers run on the runner of the environment's Durable Objects. In `opngw.yaml` the
@@ -333,7 +348,6 @@ planned for v0.2.0) and what to use until then:
 | --- | --- |
 | `ai` | an `ai` binding with an AI gateway to your own provider keys (M30) |
 | `vpc_services` | tunnels and backbone (M29); until then a service binding to an opngw application |
-| `containers[].image` as a Dockerfile | container images built by opngw (M23); until then push the image and give its reference |
 | `unsafe` | — (Cloudflare internals) |
 
 <a id="service_worker_format"></a>
