@@ -69,6 +69,13 @@ with the console's address and the time left (never your account or the numbers)
 itself once the request is approved, denied or expired. If you have several requests open, it
 stays until the last one is answered.
 
+Signing in on the phone itself? On a phone or tablet browser the approval page also offers
+**Approve in the opngw app** (and **Use Authenticator instead**) and opens the app by itself once
+per request. The app shows the same details and asks for Face ID; there is no number to pick. This
+works only when the phone signs in from the same network address as the browser, otherwise the
+app falls back to the number. The link is valid for two minutes and once; the audit log records
+`mfa.approve` with `method` `handoff` instead of `number`.
+
 Without your phone, sign in with a **recovery code** (sign-in page → **Use a recovery code**). It
 skips the approval and is recorded in the audit log (`mfa.bypass`). Operators can lift the
 requirement for admins with `[mfa] required_for_admins = false` (see
