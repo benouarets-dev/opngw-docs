@@ -71,7 +71,7 @@ the application's own hosts over HTTPS. Other runtimes can read that file.
 ## Publish the hosts in DNS
 
 An environment can publish its route hosts through a DNS provider of the tenant
-([ADR-0165](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0165-hetzner-dns-and-the-deployment-dns-binding.md)):
+([ADR-0168](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0168-hetzner-dns-and-the-deployment-dns-binding.md)):
 after every successful deployment opngw writes one record per host, pointing at the
 installation's gateways.
 

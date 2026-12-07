@@ -528,7 +528,7 @@ rate_limit_per_minute = 1200               # per client address on managed URLs
 ```
 
 `dns_target` and `dns_addresses` say where the gateways are for applications that publish their
-hosts through a DNS binding (ADR-0165 §3, `environments.<env>.dns` in `opngw.yaml`). With
+hosts through a DNS binding (ADR-0168 §3, `environments.<env>.dns` in `opngw.yaml`). With
 `dns_target`, hosts become `CNAME` records to it; with `dns_addresses` (no loopback, multicast or
 unspecified address), `A`/`AAAA` records, which the zone apex needs; with both, the apex takes the addresses and every
 other host the `CNAME`. Without either, setting a
