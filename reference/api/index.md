@@ -84,6 +84,7 @@ out of its reach.
 | `audit:read` | The tenant's audit log |
 | `people:read`, `people:manage` | People and organizations of user directories |
 | `registry:pull`, `registry:push` | The organization's image registry |
+| `pipelines:send` | Sending records to the tenant's [pipeline](../../developers/pipelines.md) streams only |
 
 ```sh
 curl -s -H "Authorization: Bearer $OPNGW_TOKEN" \

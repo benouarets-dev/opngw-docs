@@ -47,6 +47,8 @@ items:
         href: vectorize.md
       - name: Analytics Engine
         href: analytics-engine.md
+      - name: Pipelines
+        href: pipelines.md
       - name: Browser Run
         href: browser.md
       - name: Images
