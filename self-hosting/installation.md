@@ -115,6 +115,7 @@ Point these names at the server before you run the installer, so that certificat
 | `--public-storage`, `--public-database` | off | Also publish them for tools outside the installation; give them again with `--update` to keep them |
 | `--public-bucket-domain <fqdn>` | – | Managed public URLs of buckets, `https://<bucket id>.<fqdn>` ([Object storage](../developers/storage.md#public-buckets-and-custom-domains)); custom domains of buckets work without it |
 | `--stream-host <fqdn>` | – | [Stream](../developers/stream.md): playback, upload URLs and the transcoders' job API on this host, transcoding with the release's `opngw-transcoder` image; writes `[hosting.stream]` and is kept for updates |
+| `--apple-app-ids <list>` | – | App IDs of the opngw iOS app (`<team id>.<bundle id>`, comma separated, e.g. `4RBG3Z66U3.com.opngw.app`); the tenant console serves them as `/.well-known/apple-app-site-association`, so the app opens the console's device, grant and GitHub return links (Universal Links); kept for updates (`APPLE_APP_IDS` in `.env`) |
 | `--acme-email <email>` | – | Contact for Let's Encrypt |
 | `--acme-staging` | off | Use the Let's Encrypt staging directory (testing) |
 | `--acme-directory <url>` | Let's Encrypt | ACME directory of another CA, such as a private one (https); no contact email needed |
