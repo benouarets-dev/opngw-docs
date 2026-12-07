@@ -52,7 +52,7 @@ management API; see the [API overview](index.md) for authentication and versions
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/api/v1/organizations` | Organizations visible to the user. |
-| `POST` | `/api/v1/organizations` | Creates an organization (platform administrators); the creator becomes owner. |
+| `POST` | `/api/v1/organizations` | Creates an organization; the creator becomes owner. Platform admins on the platform surface always may; on the tenant surface people signed in themselves (a session or the command line tool's login, not a management token) may when `[organizations] self_service` is on, up to `max_per_user` organizations they own (ADR-0165). |
 | `GET` | `/api/v1/organizations/{org}` | One organization. |
 | `PATCH` | `/api/v1/organizations/{org}` | Renames an organization. |
 | `DELETE` | `/api/v1/organizations/{org}` | Deletes an organization (owners and platform admins), confirmed with its slug. Without `cascade` it must be empty (409 lists what keeps it in `diagnostics.blockers`); with it every resource is deleted first. Members, invitations, tenants and tokens go with it; users and the audit log stay. |

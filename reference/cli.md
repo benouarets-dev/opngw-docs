@@ -1513,7 +1513,25 @@ opngw org [OPTIONS] <COMMAND>
 
 | Command | Description |
 | --- | --- |
+| `opngw org create` | Create an organization; you become its owner. The installation must allow people to create organizations (platform administrators create them in the platform console) [alias: new] |
 | `opngw org delete` | Delete an organization with its tenants, members, invitations, tokens and billing account. Only an owner of the organization or a platform administrator may. Applications, databases, buckets, managed DNS records, registry repositories, GitHub installations and verified domains stand in the way unless `--cascade` removes them too. Users stay [alias: rm] |
+
+### opngw org create
+
+Create an organization; you become its owner. The installation must allow people to create organizations (platform administrators create them in the platform console)
+
+```text
+opngw org create [OPTIONS] <NAME>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<NAME>` | Display name, e.g. `Acme GmbH` |
+
+| Option | Description |
+| --- | --- |
+| `--slug <SLUG>` | URL-safe identifier (a-z, 0-9, -); derived from the name when left out |
+| `--json` | Print the created organization as JSON |
 
 ### opngw org delete
 
