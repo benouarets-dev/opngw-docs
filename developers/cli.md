@@ -176,12 +176,14 @@ of the current directory, and `--json` where the output is data (`link`, `deploy
 ```sh
 opngw app connect                    # QR code for the opngw app
 opngw app connect --authenticator    # QR code for Authenticator
-opngw app connect --json             # {"url", "client", "expires_at"} for scripts, no QR code
+opngw app connect --json             # {"id", "url", "client", "expires_at"} for scripts, no QR code
 ```
 
 The command prints a one-time QR code in the terminal: scan it with the phone's camera or in the
-app, and the app connects to your account without asking for an address. A code is valid for five
-minutes and once; Enter prints a new one, `q` or Ctrl-C quits. It needs your own login
+app, and the app connects to your account without asking for an address. After the scan the
+terminal prints a number: pick the same one in the app, and the command ends once the phone is
+connected. A code is valid for five minutes and once; after a wrong number or an expired code,
+Enter prints a new one, `q` or Ctrl-C quits. It needs your own login
 (`opngw login`); management tokens are refused. The console offers the same under
 **Settings → Sign-in & security → Mobile apps** ([Mobile app](../administrators/mobile-app.md)).
 
