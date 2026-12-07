@@ -150,12 +150,26 @@ opngw app [OPTIONS] <COMMAND>
 
 | Command | Description |
 | --- | --- |
+| `opngw app connect` | Connect the opngw app (or `--authenticator`) on your phone to your account: prints a one-time QR code to scan (5 minutes, once). Needs `opngw login`, not a token |
 | `opngw app validate` | Check an application manifest (`opngw.yaml`) and report every problem with its line and column. Needs no server |
 | `opngw app push` | Store the manifest: create the application named in it, or replace its manifest |
 | `opngw app import` | Create an application from a GitHub repository: reads its `opngw.yaml` and connects the repository, so deployments build the components from source |
 | `opngw app secret` | Secrets of an application (write-only) |
 | `opngw app deploy` | Deploy the stored manifest to an environment |
 | `opngw app metrics` | Requests, status classes and latency (p50/p95/p99) of an environment's routed components as the gateways count them: per component, then per step |
+
+### opngw app connect
+
+Connect the opngw app (or `--authenticator`) on your phone to your account: prints a one-time QR code to scan (5 minutes, once). Needs `opngw login`, not a token
+
+```text
+opngw app connect [OPTIONS]
+```
+
+| Option | Description |
+| --- | --- |
+| `--authenticator` | Connect Authenticator instead of the opngw app |
+| `--json` | Print `{url, client, expires_at}` as JSON once, without a QR code |
 
 ### opngw app validate
 
