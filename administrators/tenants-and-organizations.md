@@ -98,7 +98,9 @@ Background: [ADR-0042](https://github.com/benouarets-dev/opngw/blob/main/docs/ad
 
 ## Delete an organization
 
-Deleting an organization removes it for good; there is no undo and no grace period.
+Deleting an organization removes it for good; there is no undo. A platform administrator can
+instead schedule the deletion for a date, which gives the owners time (see
+[Delete a tenant or an organization on a date](#delete-a-tenant-or-an-organization-on-a-date)).
 
 **Who may:** an owner of the organization, or a platform administrator. Organization admins and
 everyone else get `403`.
@@ -109,6 +111,12 @@ API: `GET /api/v1/organizations/{org}/deletion` lists what is left,
 `DELETE /api/v1/organizations/{org}` with `{"confirm": "<org slug>", "cascade": false}` deletes. The
 slug in `confirm` must match the organization's slug, otherwise the request fails with
 `400 confirmation_mismatch`.
+On the platform surface, deleting at once also needs a fresh confirmation in the opngw app. The
+first request answers `428 mfa_confirmation_required`; its `diagnostics.step_up` holds the
+`challenge` and the `number` to approve in the app. Send the request again with
+`"mfa_challenge": "<challenge>"` once you have approved it. An approval counts once, from the
+same browser session, within 10 minutes. Administrators without a connected app get
+`403 mfa_enrollment_required`.
 
 ### Blockers
 
@@ -174,6 +182,53 @@ from the platform console.
 **Audit:** every cascade step writes its own audit entry. The final entry, `organization.delete`,
 records the actor, the organization's id, slug and name, whether it cascaded and the counts per
 kind. It is kept after the organization is gone (see [Audit log and data retention](audit-and-retention.md)).
+
+## Delete a tenant or an organization on a date
+
+Platform administrators delete a single tenant or a whole organization from the platform console:
+at once, or on a date at least one hour ahead.
+
+**Scheduled.** Owners of the organization get an e-mail when the deletion is scheduled, and
+another one 24 hours before. If the date is less than a day ahead, they get only the first one.
+Until the run starts, both consoles show "Scheduled for deletion" with a countdown, and an
+administrator can cancel. After the run starts, a cancel fails with `409 deletion_running`.
+
+**Suspended meanwhile** (on by default, optional):
+
+- The tenant's routes and public buckets leave the gateway.
+- Its applications and databases stop. Their volumes and data stay.
+- Its API on the tenant surface answers `423 scheduled_for_deletion`. Reading the tenant, the
+  organization and the deletion itself still works.
+
+Cancelling ends the suspension. An organization's deletion covers all its tenants.
+
+**At once.** Type the tenant's name (or the organization's slug), then confirm in the opngw app.
+This works the same way as the organization deletion above.
+
+**The last tenant.** Deleting an organization's last tenant leaves the organization without
+tenants. The console says so before you confirm. Delete the organization instead to remove it as
+well.
+
+**On the date** a control plane instance claims the deletion and runs the same cascade as an
+organization deletion. For a single tenant, it removes only that tenant's applications,
+databases, buckets, DNS records and settings. With several control plane instances only one runs
+it. If that instance stops halfway, another one takes over after 15 minutes and finishes.
+
+**API** (platform surface, platform administrators):
+
+| Request | Purpose |
+| --- | --- |
+| `GET /api/v1/platform/deletions` | Scheduled and running deletions. |
+| `GET /api/v1/platform/deletions/preview?tenant_id=…` or `?organization_id=…` | What goes, the name to type, and whether the organization stays. |
+| `POST /api/v1/platform/deletions` | `{"tenant_id" \| "organization_id", "at": "<RFC 3339>", "suspend": true}` schedules; `{"…_id", "now": true, "confirm": "<name>", "mfa_challenge": "<id>"}` deletes at once. |
+| `DELETE /api/v1/platform/deletions/{id}` | Cancels. |
+
+Members read the deletion that covers them with `GET /api/v1/tenants/{tenant}/deletion` and
+`GET /api/v1/organizations/{org}/deletion-schedule`. The `opngw` CLI does not have these commands
+yet; they come with the platform-scope CLI login.
+
+**Audit:** the log records `tenant.delete.schedule`, `tenant.delete.cancel` and `tenant.delete`,
+or `organization.delete.schedule`, `organization.delete.cancel` and `organization.delete`.
 
 ## Related pages
 
