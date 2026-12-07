@@ -19,6 +19,7 @@ assignments, storage and database nodes get their buckets, databases and keys. B
 | `runner` | `opngw-agent run`, hosted applications | [Runners](runners.md) |
 | `storage` | `opngw-agent storage`, object storage | [Data nodes](data-nodes.md) |
 | `database` | `opngw-agent database`, SQLite databases | [Data nodes](data-nodes.md) |
+| `builder` | `opngw-agent build`, image builds only (build jobs, nothing else) | [Builder nodes](runners.md#builder-nodes) |
 
 ```mermaid title="Node roles" alt="opngw-control and its sync API sit at the center. Gateways and edges receive signed routing snapshots, runners receive signed assignments, and storage and database nodes receive their buckets, databases and keys. Every node joins with a setup key and keeps a stream to the sync API over mTLS."
 flowchart LR
