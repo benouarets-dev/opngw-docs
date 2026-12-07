@@ -156,6 +156,7 @@ Point these names at the server before you run the installer, so that certificat
 | `--registry <prefix>`, `--tag <tag>` | the release's images | Image source; the prefix is kept for updates |
 | `--releases-api <url>`, `--repo-url <url>` | GitHub | Where releases are found and fetched from (a mirror; kept for updates) |
 | `--buildkit <rootless\|privileged>` | `rootless` | `privileged` only where rootless BuildKit cannot run, such as an LXC container (not for production) |
+| `--role builder` | – | Sets up the host as a builder node only (with `--join`, `--join-ca`, `--setup-key-file`); see [Builder nodes](runners.md#builder-nodes) |
 | `--configure-only` | off | Write configuration, keys and host firewall, then stop; start later with `docker compose up -d` |
 | `--non-interactive` | off | Fail instead of asking for missing values |
 | `--update`, `--version`, `--channel` | – | Update an installation (see [Updates](updates.md)) |
