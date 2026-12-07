@@ -26,7 +26,21 @@ but not confirmed neither receives notifications nor counts as a connected devic
 The QR code holds a link `https://<console>/app/connect?code=…` (or `/authenticator/connect?code=…`).
 On the phone the app opens it; a desktop browser shows a note to scan it with the phone instead. The
 app reads the installation's addresses from `https://<console>/.well-known/opngw-configuration`
-(console, API, registry and the push settings; nothing private). Background:
+(console, API, registry and the push settings; nothing private):
+
+```json
+{
+  "version": 1,
+  "console": "https://console.example.com",
+  "platform": "https://platform.example.com",
+  "api": "https://console.example.com",
+  "registry": "registry.example.com",
+  "push": { "provider": "apns", "relay_url": null }
+}
+```
+
+Every field is an `https://` URL except `registry`, which is a bare host name (optionally with a
+port, as `docker login` takes it), or `null` without a public registry. Background:
 [ADR-0163](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0163-operator-mfa-through-the-mobile-apps.md).
 
 In a terminal, `opngw app connect` (or `opngw app connect --authenticator`) prints the same QR code
