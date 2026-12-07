@@ -679,7 +679,10 @@ url = "https://apn.opngw.com"       # default
 
 - **relay**: the control plane registers once at the relay with an Ed25519 key it creates
   (`installation_key_file`, mode 600) and signs every push. The relay learns no address, name or
-  content; the app hands the server an opaque relay token.
+  content; the app hands the server an opaque relay token. Each push carries a fresh
+  `X-Opngw-Nonce` inside the signature, and the relay rejects replays (±60 s for `Date`, a nonce
+  only once within 120 s). The apps read the installation id from `GET /api/v1/app/push/config`
+  (`installation`) so the relay binds their relay tokens to this installation.
 - **apns**: the control plane talks to APNs over HTTP/2 with your token key, choosing
   `api.sandbox.push.apple.com` or `api.push.apple.com` per device (development builds register as
   `sandbox`). Keep the key in the control data volume, readable only by the control plane
