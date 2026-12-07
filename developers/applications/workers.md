@@ -301,6 +301,33 @@ needs code of opngw's. The framework is detected from `package.json`; the first 
 A framework project without a Wrangler file is built as a container with the presets of
 [Components](components.md) instead.
 
+### Angular: allow your hosts
+
+Angular's Cloudflare template (from `npm create cloudflare`) constructs the server with
+`AngularAppEngine({ allowedHosts: ['localhost'] })`. `@angular/ssr` then answers **400** to every
+request whose host is not `localhost`: on Cloudflare's `workers.dev` exactly as on opngw, so this
+is not an opngw limitation. Before deploying, list the hosts the app is served on in `angular.json`
+under `security.allowedHosts` (or pass them to `AngularAppEngine`), for example:
+
+```json
+{
+  "projects": {
+    "app": {
+      "architect": {
+        "build": {
+          "options": {
+            "security": { "allowedHosts": ["shop.example.com", "*.app.example.com"] }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+Include the environment hostnames opngw assigns (see [Environments](environments.md)) if you open
+preview deployments.
+
 ## Diagnostics
 
 Every diagnostic has a level, the key path, a code and a link to the code's entry in the
