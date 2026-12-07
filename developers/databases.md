@@ -71,6 +71,11 @@ curl -X POST "$OPNGW_URL/api/v1/tenants/$TENANT/databases/$DATABASE/tokens" \
   -d '{"name": "web"}'
 ```
 
+A database answers `{id, name, max_bytes, created_at, restored_to, kind, read_replication,
+application}`; `application` is `{id, environment, resource}` for the database of an application's
+`kind: sqlite` resource and `null` for a database made here (only the former can be
+[branched by hand](#manual-database-branches)).
+
 The token response contains `token_secret`, shown only once. `DELETE …/databases/{id}` removes
 the database **with its file**; `DELETE …/tokens/{token}` revokes a token within seconds.
 
@@ -350,7 +355,7 @@ opngw db policy alter app-production-db posts "read live" --using 'live AND auth
 | `DELETE …/editor/foreign-keys/{schema}/{table}/{name}` | PostgreSQL | Drop |
 | `PUT …/editor/tables/{schema}/{table}/row-security` | PostgreSQL | `{enabled, forced?}` |
 | `POST …/editor/policies` | PostgreSQL | `{table, name, command?, permissive?, roles?, using?, with_check?}` |
-| `PATCH …/editor/policies/{schema}/{table}/{name}` | PostgreSQL | `{name?, roles?, using?, with_check?}` |
+| `PATCH …/editor/policies/{schema}/{table}/{name}` | PostgreSQL | `{name?, roles?, using?, with_check?}`; `using`/`with_check`: absent keeps, `null` removes, a string sets |
 | `DELETE …/editor/policies/{schema}/{table}/{name}` | PostgreSQL | Drop |
 
 `…` is `…/databases/{id}` for SQLite and `…/postgres/{instance}` for PostgreSQL.
@@ -362,6 +367,20 @@ opngw db policy alter app-production-db posts "read live" --using 'live AND auth
   (`database.schema`, `postgres.schema`) with their statements.
 - Names are always quoted; `where`, `using` and `with_check` are SQL expressions, put in
   parentheses as given.
+- Changing a policy: a field left out stays as it is; `"using": null` or `"with_check": null`
+  removes that expression. PostgreSQL's `ALTER POLICY` can only replace an expression, so a
+  removal reads the policy and answers `DROP POLICY` and `CREATE POLICY` with its command,
+  `permissive`, roles and the remaining expression, in one transaction (a dry run shows both; a
+  comment on the policy is not kept). A policy must keep an expression its command takes: a
+  `select` or `delete` policy keeps `using`, an `insert` policy keeps `with_check`, others keep
+  one of them; otherwise drop the policy.
+
+  ```sh
+  curl -X PATCH "$OPNGW_URL/api/v1/tenants/$TENANT/postgres/$INSTANCE/editor/policies/public/posts/own" \
+    -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: application/json' \
+    -d '{"using": null, "dry_run": true}'
+  ```
+
 - Actions are `no_action` (default), `restrict`, `cascade`, `set_null` and `set_default`.
   Commands are `all` (default), `select`, `insert` (only `with_check`), `update` and `delete`
   (only `using`). Roles are role names (the schema lists the owner and application roles),
@@ -444,7 +463,11 @@ opngw db branch rm shop-production-db try-index
 The API is `GET|POST …/databases/{id}/branches`, `GET|POST …/postgres/{instance}/branches` and
 `DELETE …/branches/{name}`; `POST` takes `{name, mode?}`.
 
-In the console, a SQLite database has a **Branches** tab; a PostgreSQL instance of an application
+A database's `application` (`GET …/databases` and `GET …/databases/{id}`) tells whether it can be
+branched: `{id, environment, resource}` for an application's database, `null` otherwise.
+PostgreSQL instances say it with `kind` (`application` or `standalone`).
+
+In the console, a SQLite database of an application has a **Branches** tab; a PostgreSQL instance of an application
 has one too (also linked from its overview), a standalone database has none. The tab lists the
 branches (name, mode, status with its progress or failure message, the `branch-<name>`
 environment, when the data was taken and, on PostgreSQL, the dump's size) and follows a branch
