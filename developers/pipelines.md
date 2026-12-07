@@ -1,16 +1,17 @@
 ---
 title: Pipelines
-description: Send records over HTTP, transform them with SQL and get Parquet or JSON files in your bucket, with Cloudflare Pipelines' streams, sinks and pipelines.
+description: Send records over HTTP, transform them with SQL and get Parquet or JSON files or Iceberg tables in your bucket, and query them with SQL, with the APIs of Cloudflare Pipelines, R2 Data Catalog and R2 SQL.
 updated: 2026-12-07
 audience: developers
-tags: [pipelines, streams, sinks, parquet, sql, storage, data]
+tags: [pipelines, streams, sinks, parquet, iceberg, sql, storage, data]
 ---
 
 Pipelines turn records your services send into files in one of your buckets, with the API of
 Cloudflare Pipelines ([ADR-0159](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0159-pipelines-as-tables.md)):
 
 - a **stream** receives records: a JSON array posted to its HTTP ingest endpoint;
-- a **sink** says where files go: a bucket of your tenant, as Parquet or newline-delimited JSON;
+- a **sink** says where files go: a bucket of your tenant, as Parquet or newline-delimited JSON,
+  or an Iceberg table of the bucket's catalog;
 - a **pipeline** connects them with SQL: `INSERT INTO <sink> SELECT … FROM <stream> …`.
 
 Streams, sinks and pipelines belong to the tenant, not to an application. (The `pipelines`
@@ -122,7 +123,85 @@ that do not fit.
 A pipeline whose files fail three times in a row shows `status: "failed"` with the
 `failure_reason`; it keeps trying and turns `running` again after the next file.
 
+
+## Iceberg tables
+
+A bucket can be an Apache Iceberg warehouse, as with Cloudflare's R2 Data Catalog: opngw keeps
+the catalog, the files stay in the bucket under `__r2_data_catalog/`.
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" \
+  https://console.example.com/api/v1/tenants/$TENANT/r2-catalog/lake/enable
+# {"result":{"id":"…","name":"<tenant>_lake","bucket":"lake","status":"active",
+#            "catalog_uri":"https://console.example.com/api/v1/tenants/<tenant>/iceberg/lake"},…}
+```
+
+`GET …/r2-catalog/lake` shows it, `POST …/r2-catalog/lake/disable` forgets the tables (the
+files stay); `basin-catalog` works as well, and `/client/v4/accounts/<tenant>/r2-catalog/…`
+for Wrangler's `r2 bucket catalog` commands.
+
+Any Iceberg REST client connects with the catalog URI, the warehouse name and a token
+(`config:read` to read, `config:write` to change):
+
+```python
+from pyiceberg.catalog.rest import RestCatalog
+
+catalog = RestCatalog("lake", uri=CATALOG_URI, warehouse="<tenant>_lake", token=TOKEN)
+catalog.create_namespace("web")
+print(catalog.load_table("web.clicks").scan().to_arrow())
+```
+
+Loading a table answers with the S3 endpoint and an access key for the bucket, so clients read
+and write the files directly. Namespaces, tables (create, load, commit, rename, register, drop
+with or without purge) and every commit requirement of format version 2 work; a commit whose
+requirements no longer hold answers `409` and the client retries.
+
+### Pipelines into tables
+
+A sink of type `r2_data_catalog` appends each batch to a table:
+
+```json
+{ "name": "clicks_table", "type": "r2_data_catalog",
+  "config": { "bucket": "lake", "namespace": "web", "table_name": "clicks",
+              "rolling_policy": { "interval_seconds": 60 } } }
+```
+
+The bucket's catalog must be enabled. The first batch creates the namespace (default
+`default`, dots separate levels) and the table from the pipeline's output columns: unpartitioned,
+unsigned integers as `long`, timestamps as `timestamptz` in microseconds. Into an existing table,
+output columns go by name, and rows whose values do not fit its columns are dropped; the table
+must be unpartitioned. Each batch is one Parquet file (snappy) and one append snapshot; a batch
+written again after an interruption is not appended twice.
+
+opngw reads manifests in Avro with the null or deflate codec (Iceberg's default); manifests
+other writers compressed with snappy are not read.
+
+## R2 SQL
+
+Query a catalog's tables with SQL, as with Cloudflare's R2 SQL:
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  https://console.example.com/api/v1/accounts/$TENANT/r2-sql/query/lake \
+  -d '{"warehouse":"<tenant>_lake","query":"SELECT id, at FROM web.clicks ORDER BY at DESC LIMIT 10"}'
+# {"result":{"request_id":"…","schema":[{"name":"id","type":"Int64"},…],"rows":[{"id":3,…}],
+#            "metrics":{"r2_requests_count":5,"files_scanned":2,"bytes_scanned":1834}},…}
+```
+
+The same path works below `/api/v1/tenants/<tenant>/` and `/client/v4/accounts/<tenant>/`, and
+`basin-sql` for `r2-sql`. A token needs `config:read`.
+
+- `SHOW DATABASES` (or `NAMESPACES`), `SHOW TABLES [IN <namespace>]` and
+  `DESCRIBE <namespace>.<table>` answer from the catalog.
+- A `SELECT` (or `WITH …`) names tables as `<namespace>.<table>`: opngw reads their current
+  data files and runs the statement on SQLite. Joins, subqueries, CTEs, window functions and
+  aggregates work; syntax only DataFusion knows (`ILIKE`, `::`, `QUALIFY`) fails with a `400`.
+  Namespaces in SQL are one level and SQL identifiers.
+- Without its own `LIMIT` a query answers at most 500 rows, with one at most 10,000. A query
+  reads at most 1 GiB or 10 million rows of data files (`413` beyond) and runs at most 30 s.
+  Tables with delete files (row-level deletes) answer `422`.
+- Timestamps come back as RFC 3339 text, decimals as text.
+
 ## Not yet
 
-- Sinks of type `r2_data_catalog` (Iceberg tables) and SQL over them come with the catalog.
 - Worker bindings to a stream (`pipelines: [{ binding, stream }]`).
