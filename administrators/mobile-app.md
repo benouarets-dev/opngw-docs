@@ -13,7 +13,7 @@ fails, a certificate is about to expire or the firewall reports security events.
 
 ## Connect with a QR code
 
-The quickest way: in the console, open **Settings → Sign-in & security → Phone apps** and choose
+The quickest way: in the console, open **Settings → Sign-in & security → Mobile apps** and choose
 **Connect the opngw app** (or **Connect Authenticator** for the separate Authenticator app). Scan the
 QR code with the phone's camera or in the app. The app connects to your account without asking for
 an address. A code is valid for five minutes and works once; **New code** replaces it.
