@@ -29,6 +29,9 @@ app reads the installation's addresses from `https://<console>/.well-known/opngw
 (console, API, registry and the push settings; nothing private). Background:
 [ADR-0163](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0163-operator-mfa-through-the-mobile-apps.md).
 
+In a terminal, `opngw app connect` (or `opngw app connect --authenticator`) prints the same QR code
+([command line tool](../developers/cli.md#connect-your-phone)).
+
 Authenticator only approves your sign-ins; it cannot open applications or tenants.
 
 ## Sign in with the console's address

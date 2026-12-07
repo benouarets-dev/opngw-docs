@@ -171,6 +171,20 @@ Changes to secrets and variables apply from the next deployment. Every one of th
 of the current directory, and `--json` where the output is data (`link`, `deploy`, `translate`,
 `logs`, `env ls`). Errors name the next step, e.g. "run `opngw login`" or "run `opngw link`".
 
+## Connect your phone
+
+```sh
+opngw app connect                    # QR code for the opngw app
+opngw app connect --authenticator    # QR code for Authenticator
+opngw app connect --json             # {"url", "client", "expires_at"} for scripts, no QR code
+```
+
+The command prints a one-time QR code in the terminal: scan it with the phone's camera or in the
+app, and the app connects to your account without asking for an address. A code is valid for five
+minutes and once; Enter prints a new one, `q` or Ctrl-C quits. It needs your own login
+(`opngw login`); management tokens are refused. The console offers the same under
+**Settings → Sign-in & security → Mobile apps** ([Mobile app](../administrators/mobile-app.md)).
+
 ## Commands
 
 | Command | What it does |
@@ -181,6 +195,7 @@ of the current directory, and `--json` where the output is data (`link`, `deploy
 | `opngw deploy` | Deploys the linked application, following it with `--wait` |
 | `opngw logs` | Container output or build output of the linked application |
 | `opngw env ls\|add\|rm\|pull` | Secrets and variables of the linked application per environment |
+| `opngw app connect [--authenticator]` | QR code that connects the opngw app or Authenticator to your account ([Connect your phone](#connect-your-phone)) |
 | `opngw app validate\|push\|import\|deploy\|secret set` | Applications ([manifest](applications/manifest.md), [deployments](applications/deployments.md)) |
 | `opngw registry setup <host>` | Makes opngw the docker CLI's credential helper: `docker push` signs in through the browser ([Image registry](registry.md)) |
 | `opngw registry repos\|tags <repo>\|delete <repo>@<digest\|tag>` | Repositories and tags of the organization's registry |
