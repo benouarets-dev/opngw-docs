@@ -26,7 +26,7 @@ replica on a runner node.
 | --- | --- | --- | --- |
 | `kind` | required | required | `worker`, `isolate`: see below |
 | `preset` | optional | optional | must match the kind; see [Presets](#presets) |
-| `build` | `context` (default `.`), `dockerfile`, `command`, `args` | same | `dockerfile` or a preset is needed |
+| `build` | `context` (default `.`), `dockerfile`, `command`, `args`, `registry`, `repository` | same | `dockerfile` or a preset is needed; see [External registries](#external-registries) |
 | `image` | instead of `build` | instead of `build` | no preset with an image |
 | `start` | optional | optional | replaces the start command of the image or preset |
 | `release` | `command`, `timeout` | – | runs once per rollout before new instances start (migrations); default 10m, at most 1h |
@@ -219,6 +219,30 @@ Presets generate the Dockerfile for common stacks. With a Dockerfile or an image
 - Builds with a generated Dockerfile need a runner from agent 0.1.6 on; on an older runner the
   deployment is refused and names the component
   ([ADR-0101](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0101-framework-presets.md)).
+
+### External registries
+
+By default a built image goes to the installation's registry. To push it to a registry of your
+own (GitHub Container Registry, a cloud registry), add the registry's login to the tenant once and
+name it in the component:
+
+```yaml
+components:
+  api:
+    kind: api
+    build:
+      dockerfile: Dockerfile
+      registry: ghcr            # the name of a container registry of the tenant
+      repository: acme/shop-api # the repository in it
+```
+
+The build pushes `<host>/<repository>:<tag>` and the deployment runs the image by digest from
+the same host. Runners pull it with the same login. Add, replace and delete logins with
+`POST`, `PUT` and `DELETE /api/v1/tenants/{tenant}/container-registries`
+([reference](../../reference/api/applications.md)). The password or token
+is write-only: the API never returns it, so a lost one is replaced, not read. A deployment that
+names a registry the tenant does not have is refused.
+([ADR-0167](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0167-builder-nodes-and-external-registries.md))
 
 ### Detection
 
