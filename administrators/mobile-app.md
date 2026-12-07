@@ -11,7 +11,22 @@ events of every tenant you can open. It deploys and redeploys, and notifies you 
 fails, a certificate is about to expire or the firewall reports security events. Background:
 [ADR-0078](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0078-mobile-app-sign-in.md).
 
-## Sign in
+## Connect with a QR code
+
+The quickest way: in the console, open **Settings → Sign-in & security → Phone apps** and choose
+**Connect the opngw app** (or **Connect Authenticator** for the separate Authenticator app). Scan the
+QR code with the phone's camera or in the app. The app connects to your account without asking for
+an address. A code is valid for five minutes and works once; **New code** replaces it.
+
+The QR code holds a link `https://<console>/app/connect?code=…` (or `/authenticator/connect?code=…`).
+On the phone the app opens it; a desktop browser shows a note to scan it with the phone instead. The
+app reads the installation's addresses from `https://<console>/.well-known/opngw-configuration`
+(console, API, registry and the push settings; nothing private). Background:
+[ADR-0163](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0163-operator-mfa-through-the-mobile-apps.md).
+
+Authenticator only approves your sign-ins; it cannot open applications or tenants.
+
+## Sign in with the console's address
 
 1. Open the app and enter the address of your console: `app.opngw.com`, or your own console's address on a self-hosted installation.
 2. The console opens in the system browser. Sign in with your passkey or single sign-on if you are
@@ -47,7 +62,7 @@ If no notifications arrive, your operator may have turned them off (see
 
 ## Links that open the app
 
-Three kinds of console links can open the app instead of the website (Universal Links on iPhone and
+Four kinds of console links can open the app instead of the website (Universal Links on iPhone and
 iPad):
 
 | Link | Opens |
@@ -55,6 +70,7 @@ iPad):
 | `https://<console>/device?code=…` | **Approve a device sign-in** for `opngw login` and `opngw registry login` |
 | `https://<console>/grants?code=…` | **Approve management access** an application asks for |
 | GitHub's return after installing the GitHub App | **GitHub**, which connects the installation |
+| `https://<console>/app/connect?code=…` | **Connect** (the QR code above; `/authenticator/connect` opens Authenticator) |
 
 This needs both sides:
 
