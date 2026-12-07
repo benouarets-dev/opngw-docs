@@ -1,7 +1,7 @@
 ---
 title: CLI commands
 description: Every command and option of the opngw command line tool.
-updated: 2026-12-06
+updated: 2026-12-07
 audience: developers
 tags: [reference, cli, commands]
 ---
@@ -460,7 +460,8 @@ opngw translate [OPTIONS]
 | `--host <HOST>` | Host of the Worker when the configuration has no `routes` (stands in for `workers.dev`) |
 | `--write` | Write the result to `./opngw.yaml`; from then on it wins over the Wrangler file |
 | `--force` | Replace an existing `./opngw.yaml` with `--write` |
-| `--json` | Print the API's answer (manifest, Dockerfiles, diagnostics) as JSON |
+| `--json` | Print the API's answer (manifest, Dockerfiles, diagnostics, mapping) as JSON |
+| `--all` | Every directory of the repository with a Wrangler file (a monorepo): one section per directory with its path, application name, mapping and diagnostics; with `--write` each directory's `opngw.yaml`. Skips `.gitignore`d files, `node_modules`, `.wrangler` and build output |
 
 ## opngw logs
 

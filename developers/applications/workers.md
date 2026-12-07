@@ -1,7 +1,7 @@
 ---
 title: Deploy a Workers project
 description: Deploy a Cloudflare Workers project with its wrangler.jsonc, wrangler.json or wrangler.toml as it is, what opngw translates on every deployment, and what it refuses.
-updated: 2026-12-06
+updated: 2026-12-07
 audience: developers
 tags: [applications, workers, wrangler, frameworks, isolates, deployments]
 ---
@@ -183,14 +183,36 @@ printf %s "$STRIPE_KEY" | opngw env add STRIPE_KEY -e production
 
 ## Preview the translation
 
-`opngw translate` shows the `opngw.yaml` a deployment would use and every diagnostic, without
-storing or deploying anything:
+`opngw translate` shows, field by field, what each Wrangler key becomes in `opngw.yaml`, then the
+`opngw.yaml` a deployment would use and every diagnostic, without storing or deploying anything:
 
 ```sh
-opngw translate                          # manifest, then the diagnostics by level
+opngw translate                          # mapping, manifest, then the diagnostics by level
 opngw translate --host shop.example.com  # the host for a Worker without routes
 opngw translate --json                   # the API's answer, with the build's Dockerfile
 ```
+
+```text
+Mapping (wrangler -> opngw.yaml):
+  $schema               not imported [no_effect]
+  ai                    not imported [unsupported_binding]
+  compatibility_date    -> components.worker.isolate.compatibility_date
+  d1_databases[0]       -> resources.shop-db  (binding DB)
+  env.staging           -> environments.staging  (deploys the branch staging)
+  env.staging.routes    not imported [env_key_ignored]
+  main                  -> components.worker.build.args.WRANGLER_MAIN  (bundled by Wrangler in the build)
+  name                  -> name
+  routes[0]             -> components.worker.routes[0]  (no DNS change: point the host at opngw yourself)
+  secrets.required[0]   -> secrets.STRIPE_KEY  (the name only; set the value with opngw app secret set)
+  services[0]           -> resources.auth  (service binding AUTH to the application auth)
+  triggers.crons[0]     -> components.worker.triggers.cron[0]
+  vars.API_URL          -> components.worker.env.API_URL
+```
+
+Every key of the file has a line: either the `opngw.yaml` path it became, or `not imported` with
+the code that says why. Nothing is dropped silently, no secret value is imported (only the names
+from `secrets.required` and `.dev.vars.example`; `.dev.vars` is never read), and nothing touches
+DNS: a route's host becomes a route, and you point the name at opngw yourself.
 
 `--host` stands in for `workers.dev`: a configuration without `routes` gets it as its only route
 (without it there is a `no_route` warning). The exit code is 1 when there are errors.
@@ -232,6 +254,45 @@ curl -X POST -H "authorization: Bearer $OPNGW_TOKEN" -H 'content-type: applicati
   unreachable repository `502 repository_unreachable`.
 - `path` is the key in Wrangler's notation (`d1_databases[0].binding`, `env.staging.vars.API_URL`),
   empty for the whole file.
+- `mapping` is the field-by-field preview, ordered by key path: `wrangler` (the key path),
+  `opngw` (the `opngw.yaml` path, `null` when not imported), `code` (the diagnostic on that path),
+  `note`, and for service bindings and tail consumers `application` (the application they reach).
+
+### Monorepos: several Wrangler files
+
+A repository with several Workers (`apps/web/wrangler.jsonc`, `apps/api/wrangler.toml`, …) is
+several applications, one per directory, each connected with its `path`, as it is several
+Workers on Cloudflare. `opngw translate --all` finds them all from the current directory and
+translates each:
+
+```sh
+opngw translate --all                    # one section per directory
+opngw translate --all --json             # [{path, name, translation}, …]
+opngw translate --all --write            # each directory's opngw.yaml
+```
+
+```text
+== ./apps/api (application api) ==
+Mapping (wrangler -> opngw.yaml):
+  …
+./wrangler.toml runs on opngw.
+
+== ./apps/web (application web) ==
+Mapping (wrangler -> opngw.yaml):
+  services[0]  -> resources.api  (service binding API to the application api); in this repository at ./apps/api
+  services[1]  -> resources.pay  (service binding PAY to the application payments); not in this repository: payments must exist in the tenant
+  …
+```
+
+- Files `.gitignore` excludes are skipped (git lists the files), and so are `node_modules`,
+  `.wrangler`, `dist`, `build`, `.open-next`, `.svelte-kit`, `.next`, `.output` and `.vercel`.
+  Paths are relative to the repository's root, also when you run it in a subdirectory.
+- A service binding names the Worker it calls; when a sibling directory is that Worker, the line
+  says where. Deploy the called application first.
+- Two directories whose Workers have the same `name` are an error that names both paths; give
+  each Worker its own name.
+- `--write` writes nothing unless every directory translates; an existing `opngw.yaml` in any of
+  them needs `--force`.
 
 ### Keep the translation as opngw.yaml
 

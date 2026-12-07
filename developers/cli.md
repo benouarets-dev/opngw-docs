@@ -1,7 +1,7 @@
 ---
 title: The opngw CLI
 description: Install the opngw command line tool, sign in through the browser, and work with tenants, applications, secrets and logs.
-updated: 2026-12-05
+updated: 2026-12-07
 audience: developers
 tags: [cli, login, deploy, pipelines]
 ---
@@ -146,9 +146,10 @@ opngw unlink
   `opngw.yaml`) needs no manifest: `link` and `deploy` translate the Wrangler file through the
   control plane's dry run, print its diagnostics grouped by level with key path and docs link,
   stop on any error (exit 1, nothing stored or deployed) and otherwise use the translation without
-  writing a file. `opngw translate [--host <host>] [--json]` only shows the generated `opngw.yaml`
-  and the diagnostics; `--write` keeps it as `./opngw.yaml` (`--force` replaces one), which from
-  then on wins. See [Deploy a Workers project](applications/workers.md).
+  writing a file. `opngw translate [--host <host>] [--json]` only shows the field-by-field
+  mapping, the generated `opngw.yaml` and the diagnostics; `--write` keeps it as `./opngw.yaml`
+  (`--force` replaces one), which from then on wins. `opngw translate --all` does the same for
+  every directory of a monorepo with a Wrangler file. See [Deploy a Workers project](applications/workers.md).
 - **`opngw logs [--env …] [--component …] [--follow] [--since 1h] [--tail 200]`** shows the
   recent output of the containers (read from the runner on request; nothing is stored), oldest
   first, for all components or one. `--follow` asks again every two seconds and prints only new

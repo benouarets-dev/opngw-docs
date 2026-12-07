@@ -1,7 +1,7 @@
 ---
 title: Wrangler configuration
 description: How opngw reads wrangler.jsonc, wrangler.json and wrangler.toml, key by key, and every diagnostic the translation can report.
-updated: 2026-12-05
+updated: 2026-12-07
 audience: [developers]
 tags: [reference, workers, wrangler, isolates]
 ---
@@ -61,7 +61,7 @@ without Vite needs a `wrangler.jsonc` (diagnostic [`cloudflare_config_ts`](#clou
 | `pipelines` (`binding`, `pipeline`) | a hidden `kind: queue` resource `pipeline-<pipeline>` the Worker consumes itself and a hidden bucket `pipelines`: `env.<binding>.send(records)` ends up as gzip NDJSON files in the bucket ([pipelines](#pipelines)) |
 | `tail_consumers` (`service`, `environment`) | a `kind: service` resource `tail-<service>` per consumer, kept out of `env`: after each invocation the runner sends the Worker's trace events (logs, exceptions, outcome, the event) to the consumer's `tail(events, env, ctx)` ([Tail Workers](#tail-workers)) |
 | `assets` | served by the runner: `html_handling` (its redirects answer `308`, where Cloudflare answers `307`), `not_found_handling`, `run_worker_first`, `_headers`, `_redirects` |
-| `[env.<name>]` | environment `<name>` deployed from the branch `<name>`; its `vars` override, its bindings join the top level's |
+| `[env.<name>]` | environment `<name>` deployed from the branch `<name>`; its `vars` override, its bindings join the top level's; its own `routes`, `triggers`, `name`, build and compatibility keys and queue consumers are not imported ([`env_key_ignored`](#env_key_ignored)) |
 
 Binding names stay as written (`env.DB`): each resource carries `binding:`.
 
@@ -270,6 +270,20 @@ Angular's Cloudflare template allows only `localhost` (`AngularAppEngine({ allow
 ['localhost'] })`), and `@angular/ssr` answers 400 for every other host — on Cloudflare's
 `workers.dev` as on opngw. List your hosts in `angular.json` (`security.allowedHosts`).
 
+## Mapping preview
+
+The dry run's `mapping` (and `opngw translate`) lists every key path of the file with what it
+became, ordered by path: `wrangler` (`d1_databases[0]`, `vars.API_URL`, `env.staging`), `opngw`
+(`resources.db`, `components.worker.env.API_URL`, `environments.staging`; `null` when not
+imported), `code` (the diagnostic on that path, below), `note`, and `application` for service
+bindings and tail consumers (the application they reach). Every top-level key, list element and
+environment has a line, so nothing is dropped without one. Only secret names are imported, and the
+import never changes DNS.
+
+A monorepo is one application per directory with a Wrangler file: `opngw translate --all`
+translates them all and resolves service bindings to sibling directories
+([Monorepos](../developers/applications/workers.md#monorepos-several-wrangler-files)).
+
 ## Diagnostics
 
 Every diagnostic has `level` (`error`, `warning`, `info`), `path` (Wrangler's key path), `code`,
@@ -458,6 +472,15 @@ The project has vector indexes and no PostgreSQL resource: the translation adds 
 
 Names from `.dev.vars.example` to set with `opngw app secret set`, or to list in
 `secrets.required`.
+
+<a id="env_key_ignored"></a>
+
+### env_key_ignored (warning)
+
+A key of `[env.<name>]` that opngw environments do not vary: its own `routes`/`route`,
+`triggers`, `name`, `main`, build or compatibility keys, or queue consumers. An opngw environment
+differs by branch, variables and bindings; the top level's value applies. Move what has to differ
+into `vars`, or give the Worker its own directory and name.
 
 <a id="unknown_key"></a>
 
