@@ -341,13 +341,13 @@ The date is newer than opngw's workerd; the Worker runs with the behaviour of wo
 
 ### unsupported_binding (error)
 
-The binding has no opngw equivalent yet. The message names the ROADMAP item that adds it (all
-planned for v0.2.0) and what to use until then:
+The binding has no opngw equivalent yet. The message names the ROADMAP item that adds it, its
+release, and what to use until then:
 
 | Key | Planned |
 | --- | --- |
-| `ai` | an `ai` binding with an AI gateway to your own provider keys (M30) |
-| `vpc_services` | tunnels and backbone (M29); until then a service binding to an opngw application |
+| `ai` | an `ai` binding with an AI gateway to your own provider keys (M30, v0.2.3) |
+| `vpc_services` | tunnels and backbone (M29, v0.2.2); until then a service binding to an opngw application |
 | `unsafe` | — (Cloudflare internals) |
 
 <a id="service_worker_format"></a>
