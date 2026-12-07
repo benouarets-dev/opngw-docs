@@ -64,6 +64,11 @@ audit log (`mfa.report`). A request is valid for two minutes; the browser can th
 organization must connect an app: their first sign-in without one only shows the QR code to connect
 it, then sends the first request. Everyone else can opt in by connecting an app.
 
+On iPhone a request also appears as a Live Activity on the lock screen and in the Dynamic Island,
+with the console's address and the time left (never your account or the numbers). It ends by
+itself once the request is approved, denied or expired. If you have several requests open, it
+stays until the last one is answered.
+
 Without your phone, sign in with a **recovery code** (sign-in page → **Use a recovery code**). It
 skips the approval and is recorded in the audit log (`mfa.bypass`). Operators can lift the
 requirement for admins with `[mfa] required_for_admins = false` (see
