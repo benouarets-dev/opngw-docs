@@ -1,9 +1,9 @@
 ---
 title: Mobile app
 description: Sign in to the opngw app for iPhone, iPad and Android, manage its sessions and choose notifications.
-updated: 2026-12-04
+updated: 2026-12-07
 audience: administrators
-tags: [mobile, app, notifications, sessions]
+tags: [mobile, app, notifications, sessions, universal-links]
 ---
 
 The opngw app for iPhone, iPad and Android shows the applications, deployments, traffic and security
@@ -19,9 +19,8 @@ fails, a certificate is about to expire or the firewall reports security events.
 3. Confirm **Allow the opngw app on this device to access your account**. The browser returns to
    the app, which is now signed in.
 
-The app acts with your rights in every organization and tenant. It cannot create management tokens,
-change passkeys, recovery codes or sessions, or change a tenant's identity provider; use the console
-for those.
+The app acts with your rights in every organization and tenant. It cannot create management tokens
+or change passkeys, recovery codes or sessions; use the console for those.
 
 ## Signed-in devices
 
@@ -45,3 +44,29 @@ environment, never logs, secrets or personal data.
 
 If no notifications arrive, your operator may have turned them off (see
 [Configuration](../self-hosting/configuration.md#mobile-app-notifications)).
+
+## Links that open the app
+
+Three kinds of console links can open the app instead of the website (Universal Links on iPhone and
+iPad):
+
+| Link | Opens |
+| --- | --- |
+| `https://<console>/device?code=…` | **Approve a device sign-in** for `opngw login` and `opngw registry login` |
+| `https://<console>/grants?code=…` | **Approve management access** an application asks for |
+| GitHub's return after installing the GitHub App | **GitHub**, which connects the installation |
+
+This needs both sides:
+
+1. **The console** serves `/.well-known/apple-app-site-association` when `OPNGW_APPLE_APP_IDS` is
+   set: the app IDs (`<team id>.<bundle id>`, comma-separated) of the app builds that may open its
+   links. Without it the links stay on the website.
+2. **The app** lists the console's host in its Associated Domains. The app on `app.opngw.com` lists
+   that host. On a self-hosted installation, build the app with your console's host:
+   `OPNGW_ASSOCIATED_DOMAINS=console.example.com` at `npx expo prebuild` (or `eas build`).
+   A console that Apple cannot reach from the internet also needs
+   `OPNGW_ASSOCIATED_DOMAINS_MODE=developer`, and on the device **Settings → Developer →
+   Associated Domains Development**.
+
+Without them everything still works: the links open the console, and `opngw://settings/device`,
+`opngw://settings/grants` and `opngw://settings/github` open the same screens in the app.
