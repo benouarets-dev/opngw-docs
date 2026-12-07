@@ -657,21 +657,40 @@ See [Nodes](nodes.md#staged-rollouts).
 
 ## Mobile app notifications
 
-Notifications of the [mobile app](../administrators/mobile-app.md) go through the Expo push service
-([ADR-0078](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0078-mobile-app-sign-in.md)).
-They are enabled by default.
+Notifications of the [mobile apps](../administrators/mobile-app.md) wake the phone with a
+content-free alert ("New activity"); the app then fetches the text from the control plane
+([ADR-0163](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0163-operator-mfa-through-the-mobile-apps.md)).
+Apple, the relay and Expo never see names, numbers or addresses.
 
 ```toml title="control.toml"
 [push]
-enabled = true                                      # false: no notifications at all
-endpoint = "https://exp.host/--/api/v2/push/send"   # default
-# access_token_env = "OPNGW_PUSH_TOKEN"             # or access_token_file, if the service requires one
+provider = "relay"                  # relay (default) | apns | none; "expo" is deprecated
+
+[push.relay]                        # the published apps from the App Store
+url = "https://apn.opngw.com"       # default
+# installation_key_file = "/var/lib/opngw/push-relay.key"   # default: next to signing_key
+
+# [push.apns]                       # provider = "apns": your own build of the apps
+# key_file = "/var/lib/opngw/apns/AuthKey.p8"   # .p8 from the Apple developer account
+# key_id = "ABC123DEFG"
+# team_id = "TEAM123456"
+# topics = ["com.opngw.app", "com.opngw.authenticator"]
 ```
 
-Messages contain the event, the names of the application and environment and their IDs, never logs,
-secrets or personal data. The app signs in through the tenant console and reaches the management API
-through the console's address, so the console must forward `/api/v1/*` to the control plane (it does
-by default).
+- **relay**: the control plane registers once at the relay with an Ed25519 key it creates
+  (`installation_key_file`, mode 600) and signs every push. The relay learns no address, name or
+  content; the app hands the server an opaque relay token.
+- **apns**: the control plane talks to APNs over HTTP/2 with your token key, choosing
+  `api.sandbox.push.apple.com` or `api.push.apple.com` per device (development builds register as
+  `sandbox`). Keep the key in the control data volume, readable only by the control plane
+  (uid 65532); `install.sh --push-provider apns --apns-key-file …` writes this section.
+- **none** sends nothing; the apps still show their notifications when opened.
+- Devices registered with the Expo push service before keep working; `enabled = false` is the old
+  spelling of `provider = "none"`.
+
+`/.well-known/opngw-configuration` on the console tells the apps which provider to use. The apps
+reach the management API through the console's address, so the console must forward `/api/v1/*`
+to the control plane (it does by default).
 
 ## In-dashboard updates
 

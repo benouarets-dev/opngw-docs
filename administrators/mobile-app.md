@@ -54,8 +54,8 @@ Turn notifications on per event in the app's **Account** tab:
 | Security events | The firewall recorded new events (a summary at most once an hour per tenant). |
 
 You receive notifications for every tenant you are a member of, and for all tenants of organizations
-you own or administer. Messages contain the event and the names and IDs of the application and
-environment, never logs, secrets or personal data.
+you own or administer. The push itself only says "New activity"; the app fetches the text from your
+installation, so Apple and the push relay never see application names, numbers or personal data.
 
 If no notifications arrive, your operator may have turned them off (see
 [Configuration](../self-hosting/configuration.md#mobile-app-notifications)).

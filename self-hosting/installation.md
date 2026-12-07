@@ -116,6 +116,12 @@ Point these names at the server before you run the installer, so that certificat
 | `--public-bucket-domain <fqdn>` | – | Managed public URLs of buckets, `https://<bucket id>.<fqdn>` ([Object storage](../developers/storage.md#public-buckets-and-custom-domains)); custom domains of buckets work without it |
 | `--stream-host <fqdn>` | – | [Stream](../developers/stream.md): playback, upload URLs and the transcoders' job API on this host, transcoding with the release's `opngw-transcoder` image; writes `[hosting.stream]` and is kept for updates |
 | `--apple-app-ids <list>` | – | App IDs of the opngw iOS app (`<team id>.<bundle id>`, comma separated, e.g. `4RBG3Z66U3.com.opngw.app`); the tenant console serves them as `/.well-known/apple-app-site-association`, so the app opens the console's device, grant and GitHub return links (Universal Links); kept for updates (`APPLE_APP_IDS` in `.env`) |
+| `--push-provider <p>` | `relay` | Push to the mobile apps ([ADR-0163](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0163-operator-mfa-through-the-mobile-apps.md)): `relay` (through `apn.opngw.com`, for the published apps), `apns` (your own APNs key, below) or `none`; kept (`PUSH_PROVIDER`) |
+| `--apns-key-file <path>` | – | The APNs `.p8` key as a path inside the control data volume, e.g. `/var/lib/opngw/apns/AuthKey.p8` (mode 600, owner 65532). The script only writes the path into `control.toml`; it never reads, copies or checks the key. Kept (`APNS_KEY_FILE`) |
+| `--apns-key-id <id>` | – | The key's id (10 characters); kept (`APNS_KEY_ID`) |
+| `--apns-team-id <id>` | – | The Apple team id (10 characters); kept (`APNS_TEAM_ID`) |
+| `--apns-topics <list>` | `com.opngw.app,com.opngw.authenticator` | Bundle ids devices may register with, comma separated; kept (`APNS_TOPICS`) |
+| `--push-relay-url <url>` | `https://apn.opngw.com` | The push relay; kept (`PUSH_RELAY_URL`) |
 | `--acme-email <email>` | – | Contact for Let's Encrypt |
 | `--acme-staging` | off | Use the Let's Encrypt staging directory (testing) |
 | `--acme-directory <url>` | Let's Encrypt | ACME directory of another CA, such as a private one (https); no contact email needed |
