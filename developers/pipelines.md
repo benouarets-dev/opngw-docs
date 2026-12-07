@@ -123,7 +123,6 @@ that do not fit.
 A pipeline whose files fail three times in a row shows `status: "failed"` with the
 `failure_reason`; it keeps trying and turns `running` again after the next file.
 
-
 ## Iceberg tables
 
 A bucket can be an Apache Iceberg warehouse, as with Cloudflare's R2 Data Catalog: opngw keeps
