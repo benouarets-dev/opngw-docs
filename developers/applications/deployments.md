@@ -1,7 +1,7 @@
 ---
 title: Deployments
 description: Deploy an application environment, follow the rollout, read logs and roll back.
-updated: 2026-12-05
+updated: 2026-12-06
 audience: developers
 tags: [applications, deployments, rollback, logs]
 ---
@@ -168,6 +168,34 @@ curl -N -H "authorization: Bearer $TOKEN" \
 ready and fail, with the newest problem the runner reported, and the environment's cold starts
 when it scales to zero: `GET …/applications/{id}/metrics?environment=`.
 
+### Request metrics
+
+The gateways count every request a routed component answers: requests, status classes (2xx, 3xx,
+4xx, 5xx) and the time to the response head in fixed latency buckets, per component and minute.
+They report the counts every 2 seconds; the control plane adds up all gateways and keeps a
+per-minute series for 2 days and a per-hour series for 30 days (ADR-0158). No path, client or
+credential is part of the counts.
+
+- **Console:** the application's **Overview** shows requests, server errors and p95 for an
+  environment and a range (1 hour, 24 hours, 7 days, 30 days), a chart of requests by status
+  class, the p50/p95/p99 latency per step and a table per component.
+- **CLI:** `opngw app metrics shop -e production --since 6h --step 15m` prints the range per
+  component and every step with requests; `--component api` narrows it, `--json` prints the
+  answer.
+- **API:** `GET …/applications/{id}/metrics?environment=&from=&to=&step=&component=` answers the
+  health view above plus `requests`: `total`, `components` (one summary per routed component)
+  and `points` (every step, empty ones included), each with `requests`, `status_2xx` …
+  `status_5xx`, `mean_ms`, `p50_ms`, `p95_ms` and `p99_ms`.
+  - `from` and `to` are RFC 3339 times or Unix seconds; the default is the last hour.
+  - `step` is seconds or `30s`, `5m`, `1h`, `1d`, rounded up to a minute while the range starts
+    within the last 2 days and to an hour before that; the default gives about 60 points.
+  - A range is at most 30 days and an answer at most 1440 points (`400` beyond).
+
+Percentiles come from the latency buckets (upper bounds 1, 2.5, 5, 10, 25, 50, 100, 250, 500 ms,
+1, 2.5, 5, 10 s), interpolated within a bucket: exact to the bucket, and correct across gateways
+and steps. Requests the gateway answers itself after choosing the route (`413`, `429`, firewall
+blocks, `502` when no container answers) count; requests that match no route do not.
+
 ## Roll back
 
 **Deploy again** on an earlier deployment (console, mobile app) or
@@ -191,7 +219,7 @@ the application.
 | `GET /api/v1/tenants/{tenant}/applications/{id}/logs?component=&environment=&tail=` | Recent container output |
 | `GET /api/v1/tenants/{tenant}/applications/{id}/logs/stream?component=&environment=` | Live container output (SSE) |
 | `GET /api/v1/tenants/{tenant}/applications/{id}/deployments/{deployment}/events` | Deployment progress (SSE) |
-| `GET /api/v1/tenants/{tenant}/applications/{id}/metrics?environment=` | Containers per component, cold starts |
+| `GET /api/v1/tenants/{tenant}/applications/{id}/metrics?environment=&from=&to=&step=` | Containers per component, cold starts, request metrics |
 
 Secrets need `config:write`, deployments `config:deploy`. Audit actions:
 `application.secret.set`, `application.secret.delete`, `application.deploy`.

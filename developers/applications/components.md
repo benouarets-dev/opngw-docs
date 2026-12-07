@@ -1,7 +1,7 @@
 ---
 title: Components
 description: Component kinds, builds and presets, ports, replicas, health checks, volumes, isolates and routes in opngw.yaml.
-updated: 2026-12-04
+updated: 2026-12-06
 audience: developers
 tags: [applications, components, routes, isolates, presets]
 ---
@@ -239,4 +239,27 @@ components:
 - `validation`: `block` (default) answers requests the document does not allow with `400`,
   `monitor` only records them as security events, `off` keeps the document without checking.
 - The document as an environment runs it:
-  `GET /api/v1/tenants/{tenant}/applications/{id}/environments/{environment}/openapi/{component}`.
+  `GET /api/v1/tenants/{tenant}/applications/{id}/environments/{environment}/openapi/{component}`;
+  an earlier version with `?version=<info.version>`.
+
+### Versions and the developer portal
+
+The version of an API is the `info.version` of its document. When a deployment goes live, each of
+its documents is recorded as a version of its environment, with the newest deployment that carried
+it; a document that changes without a new `info.version` counts as another revision of the same
+version, so a changed contract under an old version number shows up.
+
+- **Console:** the application's **APIs** tab lists every `api` component with a document: its
+  title and description, the version and URLs per environment, its versions, the rendered
+  reference (operations by tag with parameters, request body and responses) of an environment or
+  of an earlier version, and the version history of an environment a page at a time.
+- **API:**
+  - `GET /api/v1/tenants/{tenant}/applications/{id}/apis` — the portal listing: per component
+    `title`, `description`, `path`, `validation`, `environments` (`version`, `deployment`,
+    `deployed_at`, `urls`, `operations`, `openapi_path`) and the 20 newest `versions`
+    (`version`, `live_in`, `environments`, `last_deployed_at`, `revisions`).
+  - `GET /api/v1/tenants/{tenant}/applications/{id}/apis/versions?environment=&component=&offset=&limit=`
+    — every recorded version, newest deployment first, with `live`, `digest`, `revisions` and its
+    `openapi_path`.
+- Deployments that went live before versions were recorded are recorded the first time the
+  listing reads their environment.
