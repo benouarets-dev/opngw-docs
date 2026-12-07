@@ -197,7 +197,7 @@ The same path works below `/api/v1/tenants/<tenant>/` and `/client/v4/accounts/<
   aggregates work; syntax only DataFusion knows (`ILIKE`, `::`, `QUALIFY`) fails with a `400`.
   Namespaces in SQL are one level and SQL identifiers.
 - Without its own `LIMIT` a query answers at most 500 rows, with one at most 10,000. A query
-  reads at most 1 GiB or 10 million rows of data files (`413` beyond) and runs at most 30 s.
+  reads at most 256 MiB or 2 million rows of data files (`413` beyond) and runs at most 30 s.
   Tables with delete files (row-level deletes) answer `422`.
 - Timestamps come back as RFC 3339 text, decimals as text.
 
