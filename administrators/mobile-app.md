@@ -67,7 +67,10 @@ it, then sends the first request. Everyone else can opt in by connecting an app.
 Without your phone, sign in with a **recovery code** (sign-in page → **Use a recovery code**). It
 skips the approval and is recorded in the audit log (`mfa.bypass`). Operators can lift the
 requirement for admins with `[mfa] required_for_admins = false` (see
-[Configuration](../self-hosting/configuration.md#sign-in-approval)).
+[Configuration](../self-hosting/configuration.md#sign-in-approval)). Lost the phone and have no
+recovery codes? Another platform administrator removes it on the platform console's **Privacy**
+page; a sole administrator's operator resets it on the host
+([Locked out of sign-in approval](../self-hosting/incidents.md#locked-out-of-sign-in-approval)).
 
 ## Sign in with the console's address
 

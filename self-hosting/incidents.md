@@ -31,6 +31,42 @@ Gateways and edges are statically stable:
 Restore the control plane from a backup if its host is lost (see
 [Backups](backups.md#restore-onto-a-replacement-host)).
 
+## Locked out of sign-in approval
+
+Accounts with a connected opngw app approve every console sign-in in it
+([Mobile app](../administrators/mobile-app.md#approve-sign-ins-in-the-app)). When the phone is lost,
+try these in order:
+
+1. **Recovery code.** On the sign-in page choose **Use a recovery code**. It skips the approval
+   (audited `mfa.bypass`); then remove the lost phone under **Settings → Sign-in & security →
+   Mobile apps** and connect a new one.
+2. **Another platform administrator** opens **Privacy** in the platform console, looks up the
+   person by e-mail address and removes the lost phone (audited `app.device.remove`).
+   Administrators cannot remove their own devices there.
+3. **Host access, sole administrator, no recovery codes.** On the control plane's host:
+
+   ```sh
+   docker compose exec control opngw-control mfa reset admin@example.com
+   ```
+
+   It ends every app session, pairing and waiting sign-in of the account and prints only the
+   account id and how many app sessions ended (audited `mfa.reset`, by the host). Sign in with
+   your passkey; if the account must approve sign-ins, the console then shows the QR code to
+   connect a new phone.
+
+**Admins without any phone yet.** Platform admins and organization owners and admins must connect
+an app before they can use the console. To let them in without one (labs, a migration), lift the
+requirement and keep it across updates:
+
+```sh
+./install.sh --update --mfa-required-for-admins false
+```
+
+This writes `[mfa] required_for_admins = false` into `control.toml` and keeps it in `.env`; a value
+edited by hand in `control.toml` is kept by `--update` as well. Accounts that already connected an
+app still approve their sign-ins; use the steps above for them. Switch it back on with
+`--mfa-required-for-admins true`.
+
 ## Compromised credential or node
 
 | What | Do |
