@@ -121,6 +121,11 @@ tenants):
 | `postgres` | Standalone PostgreSQL databases |
 | `databases` | SQLite databases |
 | `buckets` | Buckets and their objects |
+| `pipelines` | Pipelines |
+| `pipeline_sinks` | Pipeline sinks |
+| `pipeline_streams` | Pipeline streams |
+| `iceberg_catalogs` | Iceberg catalogs of buckets (R2 Data Catalog) |
+| `storage_keys` | Access keys of the object storage (catalog keys included) |
 | `managed_dns_records` | DNS records that opngw manages at a DNS provider |
 | `registry_repositories` | Repositories of the image registry |
 | `github_installations` | Bound GitHub App installations |
@@ -136,13 +141,16 @@ With `cascade`, opngw removes the resources itself, in this order:
 
 1. applications (their workloads are stopped first);
 2. standalone PostgreSQL databases;
-3. SQLite databases;
-4. buckets;
-5. DNS records managed at a provider;
-6. registry repositories, with all their manifests;
-7. GitHub installations (unbound, even while applications still referred to them);
-8. verified domains;
-9. the organization itself.
+3. pipelines, then their sinks and streams;
+4. Iceberg catalogs of buckets;
+5. storage access keys;
+6. SQLite databases;
+7. buckets;
+8. DNS records managed at a provider;
+9. registry repositories, with all their manifests;
+10. GitHub installations (unbound, even while applications still referred to them);
+11. verified domains;
+12. the organization itself.
 
 If a cascade stops midway, for example because a provider does not answer, the resources not yet
 removed stay and the organization remains. Run the same deletion again; it continues where it
