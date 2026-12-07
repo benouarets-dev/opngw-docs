@@ -141,7 +141,7 @@ Point these names at the server before you run the installer, so that certificat
 | `--email-relay-tls <mode>` | `starttls` | `starttls`, `tls` or `none` (a local test relay such as Mailpit only) |
 | `--email-spf <mechanisms>` | `a:<mail hostname>` | SPF mechanisms of the sending servers in every return-path record |
 | `--smtp-bind <ip:port>` | `0.0.0.0:25` with `--mail-hostname`, else `127.0.0.1:2525` | Host address of the SMTP listener |
-| `--allow-registries <list>` | `localhost:5000,docker.io/library` | Image repositories the runner may pull from, comma separated; add for example `ghcr.io/acme` |
+| `--allow-registries <list>` | `localhost:5000,docker.io/library` | Image repositories the runner may pull from, comma separated; add for example `ghcr.io/acme`. opngw's PostgreSQL images of the release (`<registry>/postgres`, for `kind: postgres`) are always allowed |
 | `--install-docker` | off | Install Docker Engine on Ubuntu or Debian without asking |
 | `--build`, `--no-build` | `--no-build` | Build the images from source, or pull the published ones |
 | `--registry <prefix>`, `--tag <tag>` | the release's images | Image source; the prefix is kept for updates |
