@@ -1,7 +1,7 @@
 ---
 title: Images
 description: Resize, crop and convert images like Cloudflare Images, with /cdn-cgi/image/ URLs on your hosts and the images binding in code.
-updated: 2026-12-06
+updated: 2026-12-07
 audience: developers
 tags: [images, cdn-cgi, resizing, avif, webp, bindings, sdk, cache]
 ---
@@ -89,8 +89,8 @@ installation's bindings API (`[hosting.bindings] control`).
 ## Differences from Cloudflare
 
 - HEIC **input** is refused (9520); AVIF input and output work.
-- `format=webp` is lossless WebP; a quality below 100 adds
-  `Warning: cf-images 299 "webp encoded lossless"`.
+- `format=webp` is lossy below `quality=100` and lossless at 100; files can be a few percent
+  larger than libwebp's at the same quality (ADR-0131).
 - Animations use their first frame once anything changes; an animation without changes is
   served as it is.
 - Metadata is always removed (`metadata` is accepted).
