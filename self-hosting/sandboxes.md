@@ -1,0 +1,118 @@
+---
+title: Sandboxes (gVisor)
+description: Run hosted components under gVisor, a user-space kernel between the workload and the host, with a verified runner, a policy and clear limits.
+updated: 2026-12-07
+audience: operators
+tags: [runners, security, gvisor, isolation, sandbox]
+---
+
+Runners start hosted containers with the Docker Engine's default runtime, `runc`. Those
+containers are hardened, but they share the host's kernel. With gVisor (`runsc`), a component runs
+on a user-space kernel instead: a kernel bug the workload can reach no longer reaches the host.
+Background:
+[ADR-0169](https://github.com/benouarets-dev/opngw/blob/main/docs/adr/0169-gvisor-sandboxes-for-hosted-components.md).
+
+## Install gVisor on a runner
+
+```sh
+./install.sh --sandbox gvisor
+```
+
+`install.sh` installs gVisor and keeps the setting for later runs (`--update` keeps it):
+
+1. It downloads the gVisor release pinned in `install.sh` for the host's architecture (x86_64
+   or aarch64) and checks the SHA-256 pinned next to it. A mismatch installs nothing.
+2. It unpacks the release to `/usr/local/lib/opngw/gvisor/<release>`.
+3. It registers the release as the Docker Engine runtime `runsc` and reloads the Engine. Running
+   containers keep running.
+
+Run the command on every runner host that should take sandboxed components.
+
+## The probe
+
+A runner trusts gVisor only after it has seen it work. The probe runs the runner's own image under
+`runsc` with no network, no capabilities and a read-only root, and checks that the container sees
+gVisor's kernel. The probe runs:
+
+- at start, so after every agent update;
+- every 6 hours.
+
+The runner reports the outcome with every report. The platform console's **Nodes** page shows
+whether a runner is verified.
+
+When a verified runner fails its probe:
+
+- the audit log records `runner.sandbox_unverified`;
+- new sandboxed deployments go to other verified runners;
+- the runner creates no new sandboxed containers.
+
+Sandboxed containers that are already running keep running under gVisor. **A sandboxed component
+never runs with `runc` instead.** When the probe passes again, the audit log records
+`runner.sandbox_verified`.
+
+## Ask for it in the manifest
+
+```yaml
+components:
+  web:
+    kind: api
+    image: ghcr.io/acme/api@sha256:…
+    port: 8080
+    isolation: sandboxed   # standard (default) or sandboxed
+```
+
+The component's services, release steps and Durable Object class host run under gVisor.
+
+## Policy
+
+`[hosting] sandbox` in `control.toml` (`install.sh --sandbox-policy`, kept) decides when components
+run under gVisor:
+
+| Policy | Sandboxed | Without a verified runner |
+| --- | --- | --- |
+| `available` (default) | Components with `isolation: sandboxed` | The deployment is refused |
+| `required` | Every container component | The deployment is refused |
+| `preferred` | Components with `isolation: sandboxed` | They run on `runc`; the control plane logs a warning |
+
+With the default, nothing changes for existing applications.
+
+## Errors
+
+### sandbox_unavailable
+
+A component needs gVisor and no approved runner has a verified sandbox. The deployment's
+`runtime_incompatible` answer (422) lists one diagnostic per component on
+`components.<name>.isolation`. To fix it, run `./install.sh --sandbox gvisor` on a runner and wait
+for its probe, or remove `isolation: sandboxed`. Under `preferred` this is a warning only.
+
+When the environment's live deployment or its Durable Objects are on a runner without a verified
+sandbox, the start answers 409 `no_sandboxed_runner`. In that case, install gVisor on that runner.
+
+### sandbox_unsupported
+
+`isolation: sandboxed` on an isolate component. See [Limits](#limits).
+
+## Limits
+
+Tested with gVisor 20261130.0:
+
+| Workload | Under gVisor |
+| --- | --- |
+| Containers (Node.js, Python, Go and other Linux images) | Yes |
+| PostgreSQL (`kind: postgres`, components with `postgres: true`) | Yes |
+| Isolate components (workerd) | Not yet. They run as V8 isolates in a hardened workerd host shared per tenant. `isolation: sandboxed` on one is the error `sandbox_unsupported`, and `required` leaves them on the default runtime. |
+| GPU, `io_uring`, host networking | No (opngw offers none of them to hosted components) |
+
+Workloads that make many system calls or do a lot of I/O run noticeably slower under gVisor.
+
+## Update gVisor
+
+The release and the SHA-256 values are pinned in one place, `install.sh`. Maintainers renew them
+with `scripts/gvisor-bump.sh <release>`, which checks the SHA-512 values gVisor publishes. A new
+opngw release then installs the new gVisor with `./install.sh --update`.
+
+## Related pages
+
+- [Runners](runners.md)
+- [Security hardening](security.md)
+- [Application manifest](../reference/manifest.md)

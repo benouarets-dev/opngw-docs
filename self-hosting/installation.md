@@ -155,6 +155,8 @@ Point these names at the server before you run the installer, so that certificat
 | `--build`, `--no-build` | `--no-build` | Build the images from source, or pull the published ones |
 | `--registry <prefix>`, `--tag <tag>` | the release's images | Image source; the prefix is kept for updates |
 | `--releases-api <url>`, `--repo-url <url>` | GitHub | Where releases are found and fetched from (a mirror; kept for updates) |
+| `--sandbox <off\|gvisor>` | `off` | `gvisor` installs the pinned gVisor release into the Docker Engine as runtime `runsc` (SHA-256 checked); components with `isolation: sandboxed` run under it ([Sandboxes](sandboxes.md)); kept |
+| `--sandbox-policy <available\|required\|preferred>` | `available` | `[hosting] sandbox`: when components run under gVisor; kept |
 | `--buildkit <rootless\|privileged>` | `rootless` | `privileged` only where rootless BuildKit cannot run, such as an LXC container (not for production) |
 | `--configure-only` | off | Write configuration, keys and host firewall, then stop; start later with `docker compose up -d` |
 | `--non-interactive` | off | Fail instead of asking for missing values |

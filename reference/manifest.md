@@ -61,6 +61,7 @@ A manifest is at most 256 KiB.
 | `scale_to_zero` | `api`, `application`, `isolate`, `worker` | `true` / `false`; see [Environment](#environment) |
 | `workflow` | `workflow` | [Workflow](#workflow) |
 | `isolate` | `isolate` | [Isolate](#isolate) |
+| `isolation` | all but `isolate` | `standard` (default) or `sandboxed`: runs under gVisor on a verified runner ([Sandboxes](../self-hosting/sandboxes.md)) |
 
 Variables starting with `OPNGW_` are reserved.
 

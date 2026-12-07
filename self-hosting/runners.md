@@ -127,4 +127,5 @@ and use the same pool as `--tenant-subnets`. It needs iptables and systemd.
 
 - [Nodes](nodes.md)
 - [Data nodes](data-nodes.md)
+- [Sandboxes (gVisor)](sandboxes.md): components under gVisor, `install.sh --sandbox gvisor`
 - [Application manifest](../developers/applications/manifest.md)

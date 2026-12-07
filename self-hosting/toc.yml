@@ -31,6 +31,8 @@ items:
     items:
       - name: Security hardening
         href: security.md
+      - name: Sandboxes (gVisor)
+        href: sandboxes.md
       - name: PKI
         href: pki.md
   - name: Day-to-day operations

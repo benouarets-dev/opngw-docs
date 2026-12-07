@@ -512,6 +512,7 @@ build_registry = "registry:5000"           # BuildKit pushes here
 pull_registry = "localhost:5000"           # runners pull from here
 backup_endpoint = "http://storage:9000"    # database backups; none without it
 storage_quota_bytes = 107374182400         # per tenant in buckets; no limit without it
+sandbox = "available"                      # gVisor policy: available, required, preferred (ADR-0169)
 
 [hosting.bindings]                         # data services only inside the installation (ADR-0083)
 address = "gateway:7443"                   # the gateways' bindings listener
