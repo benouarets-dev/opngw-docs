@@ -52,6 +52,8 @@ opngw-agent run \
 | `--endpoint`, `--ca` | – | Sync API of the control plane (also `OPNGW_ENDPOINT`, `OPNGW_CA`) |
 | `--state-dir` | `/var/lib/opngw-agent` | Files from `enroll`, plus the last verified assignment |
 | `--docker-socket` | `/var/run/docker.sock` | Docker Engine API |
+| `--engine` | `docker` | `docker` or `containerd` (also `OPNGW_ENGINE`); see [containerd engine](#containerd-engine). A runner keeps the engine it was enrolled with. |
+| `--containerd-socket` | `/run/containerd/containerd.sock` | containerd's API, with `--engine containerd` (also `OPNGW_CONTAINERD_SOCKET`) |
 | `--publish-address` | `127.0.0.1` | Private address that published ports are bound to; the gateway connects there. `0.0.0.0` is refused. |
 | `--allow-registry` | none | Image repositories the runner pulls from (prefix of `registry/path`; Docker Hub images are `docker.io/library/<name>`). Without one, every image is refused. |
 | `--registry-auth` | none | `{ "ghcr.io": { "username": "…", "password": "…" } }` for private registries |
@@ -93,6 +95,20 @@ sudo deploy/host/install-runner.sh --engine containerd \
 - **Removing.** `--uninstall` removes every installed file and unit. The settings and the
   agent's state (its node token) stay for a reinstall. `--uninstall --purge` removes them too,
   with containerd's data.
+
+- **What it runs.** So far applications (services, release steps, health checks, published
+  ports) and builds (they run in BuildKit). PostgreSQL, isolates, class and object hosts,
+  container jobs, browser sessions and the containers of Durable Objects follow. The runner
+  reports the kinds it runs to the control plane. A workload of another kind that reaches it is
+  not started: it shows as failed with the reason, for example `this runner (containerd) does
+  not run postgres yet`.
+- **Do not mix yet.** Until the control plane places workloads by the kinds a runner reports,
+  use containerd runners only for applications, and do not give them other workloads. Keep a
+  Docker runner for the rest.
+- **State.** The engine keeps its volumes, logs and network state in `containerd/` below the
+  agent's state directory. The engine's own data stays in containerd's root.
+- **No fallback.** If containerd is not reachable, the agent stops with the reason. It never
+  switches to the Docker Engine.
 
 A runner changes its engine only by being drained and enrolled again.
 
