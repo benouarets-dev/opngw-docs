@@ -126,7 +126,9 @@ deployments made before opngw recorded commits.
 
 Repositories on other Git hosts than GitHub work too: opngw resolves the branch over Git's HTTP
 protocol (with the source's token) and builds that commit; their `opngw.yaml` is the one stored
-with the application, because opngw reads files directly only from GitHub.
+with the application, because opngw reads files directly only from GitHub. The control plane
+reaches such a host only on a public address with a publicly trusted certificate; an operator
+can allow private addresses with `[hosting] allow_private_repositories = true` (labs).
 
 ## Deploy prebuilt images
 
