@@ -170,6 +170,20 @@ resources:
   component.
 - A target that is not running (or sleeping) answers `503 unavailable`; waking a sleeping
   target through a service binding comes later.
+- HTTP/2 and gRPC: a client that speaks HTTP/2 with prior knowledge (any plaintext gRPC
+  channel) to `payments:80` reaches the target over HTTP/2, trailers included, so a component
+  with `protocol: grpc` or `http2` can be called across applications. A target with
+  [`mtls`](applications/components.md#mutual-tls-between-components) gets it over TLS from the
+  gateway. HTTP/1.1 requests and the SDK's `fetch` stay HTTP/1.1. Each call uses its own
+  connection through the gateways.
+
+  ```go
+  conn, err := grpc.NewClient("payments:80",
+      grpc.WithTransportCredentials(insecure.NewCredentials()))
+  ```
+
+  The channel is plaintext only inside the environment's network; from the bindings proxy on,
+  the connection is mutual TLS.
 
 ## KV namespaces and queues
 
