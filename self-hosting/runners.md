@@ -65,6 +65,37 @@ opngw-agent run \
 
 On a single host with opngw and the runner together, keep `--publish-address 127.0.0.1`.
 
+## containerd engine
+
+A runner can use containerd instead of the Docker Engine (ADR-0169). `install-runner.sh` from an
+opngw checkout installs it on the host:
+
+```sh
+sudo deploy/host/install-runner.sh --engine containerd \
+  --endpoint https://control.example.com:8444 --ca ./sync-ca.pem \
+  --setup-key-file ./setup-key --agent-binary ./opngw-agent \
+  --publish-address 10.0.0.5 --allow-registry registry.example.com \
+  --sandbox gvisor
+```
+
+- **What it installs.** runc, containerd with a systemd unit, the CNI plugins in `/opt/cni/bin`
+  and tini in `/usr/libexec/opngw/tini`. With `--sandbox gvisor` it also installs the gVisor
+  release in `/usr/local/lib/opngw/gvisor/<release>` with opngw's `opngw-runsc` next to it
+  (linked as `/usr/local/bin/opngw-runsc`). Every download is a pinned release, checked against
+  its SHA-256 before anything is installed.
+- **Services.** The host firewall of application networks runs as `opngw-runner-firewall.service`
+  on the `FORWARD` hook. The agent runs as `opngw-agent.service` (root, for CNI and network
+  namespaces) with `opngw-agent run --engine containerd`. It enrolls with the setup key on its
+  first start.
+- **Settings.** They are kept in `/etc/opngw/runner.env`, the agent's environment file. Run it
+  again with `--update`, or with single flags to change them. A flag wins, then the environment,
+  then the file, then the default.
+- **Removing.** `--uninstall` removes every installed file and unit. The settings and the
+  agent's state (its node token) stay for a reinstall. `--uninstall --purge` removes them too,
+  with containerd's data.
+
+A runner changes its engine only by being drained and enrolled again.
+
 ## Isolate hosts
 
 A runner with `--workerd-image` runs the `kind: isolate` components of each tenant in one workerd
