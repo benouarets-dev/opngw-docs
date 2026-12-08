@@ -1,7 +1,7 @@
 ---
 title: CLI commands
 description: Every command and option of the opngw command line tool.
-updated: 2026-12-07
+updated: 2026-12-08
 audience: developers
 tags: [reference, cli, commands]
 ---
@@ -503,6 +503,53 @@ Environments and pull request previews of the linked application, with branch, n
 ```text
 opngw environments [OPTIONS]
 ```
+
+| Option | Description |
+| --- | --- |
+| `--app <APP>` | Application name or id instead of the link |
+| `--json` | The API's answer as JSON |
+
+## opngw deployments
+
+Deployments of the linked application: one with its builds, containers and DNS status, and the DNS sync of a live one (opngw ADR-0168 §3)
+
+```text
+opngw deployments [OPTIONS] <COMMAND>
+```
+
+| Command | Description |
+| --- | --- |
+| `opngw deployments show` | One deployment: status, images, builds, containers and the DNS status of its hosts |
+| `opngw deployments dns-sync` | Publish a live deployment's hosts in DNS again through its environment's DNS binding and print the DNS status; provider failures of the automatic sync are retried this way |
+
+### opngw deployments show
+
+One deployment: status, images, builds, containers and the DNS status of its hosts
+
+```text
+opngw deployments show [OPTIONS] <ID>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<ID>` | Deployment id |
+
+| Option | Description |
+| --- | --- |
+| `--app <APP>` | Application name or id instead of the link |
+| `--json` | The API's answer as JSON |
+
+### opngw deployments dns-sync
+
+Publish a live deployment's hosts in DNS again through its environment's DNS binding and print the DNS status; provider failures of the automatic sync are retried this way
+
+```text
+opngw deployments dns-sync [OPTIONS] <ID>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<ID>` | Deployment id |
 
 | Option | Description |
 | --- | --- |
