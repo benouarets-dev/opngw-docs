@@ -96,6 +96,28 @@ sudo deploy/host/install-runner.sh --engine containerd \
 
 A runner changes its engine only by being drained and enrolled again.
 
+### What each engine runs
+
+A runner reports which kinds of workload its engine runs, and the control plane places only what
+it runs:
+
+| Kind | Docker Engine | containerd |
+| --- | --- | --- |
+| `applications`: containers of `api`, `application`, `worker` and `workflow` components | Yes | Yes |
+| `postgres`: PostgreSQL resources and standalone databases | Yes | Not yet |
+| `isolates`: isolate components | Yes | Not yet |
+| `class-hosts`: Durable Object classes in containers | Yes | Not yet |
+| `durable-containers`: containers of Durable Objects (Wrangler's `containers`) | Yes | Not yet |
+| `browser`: browser sessions | Yes | Not yet |
+| `builds`: image builds of a deployment | Yes | Not yet |
+| `container-jobs`: jobs of the control plane, such as the Stream transcoder | Yes | Not yet |
+
+A runner from an agent before this report runs everything, as the Docker Engine does. In a pool of
+Docker and containerd runners, a deployment that needs PostgreSQL or isolates lands on a Docker
+runner. When no approved runner runs a kind the deployment needs, it is refused with
+`409 no_runner_capacity` and the reason `missing_feature: <kind>`. Its `diagnostics` list each
+runner that was left out and what it lacks.
+
 ## Isolate hosts
 
 A runner with `--workerd-image` runs the `kind: isolate` components of each tenant in one workerd

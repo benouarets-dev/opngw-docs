@@ -99,6 +99,11 @@ A deployment that needs more than the runner has free is refused with `409 no_ru
 The message names what the deployment needs, what is free and the runner; `diagnostics` carries
 the numbers (`needed_bytes`, `free_bytes`, `budget_bytes`, `components`, `isolate_hosts`).
 
+A deployment that needs a kind of workload no approved runner runs is refused with the same
+code, the message starting with `missing_feature: <kind>` (for example `missing_feature:
+postgres`). Its `diagnostics` carry `reason` and `runners`, each with `runner`, `runner_name` and
+the kinds it lacks in `missing`.
+
 ## Build from GitHub
 
 With the single-host installation (BuildKit and registry included) opngw builds the components
@@ -311,7 +316,7 @@ Secrets need `config:write`, deployments `config:deploy`. Audit actions:
 | `422 missing_inputs` | One missing secret or variable per line |
 | `409 no_runner` | No approved runner can take the environment |
 | `409 no_isolate_runner` | The environment has isolates but no runner supports them |
-| `409 no_runner_capacity` | The runner has not enough memory left for the deployment or the new replica count ([Runner memory](#runner-memory)) |
+| `409 no_runner_capacity` | The runner has not enough memory left for the deployment or the new replica count ([Runner memory](#runner-memory)); or, with the reason `missing_feature: <kind>`, no runner runs a kind of workload the deployment needs, such as `postgres` or `isolates` on a containerd-only pool ([Runners](../../self-hosting/runners.md#what-each-engine-runs)) |
 | `409 not_live` | `dns-sync`: the deployment did not succeed |
 | `409 no_dns_binding` | `dns-sync`: the environment has no DNS binding |
 | `422 reference_not_found` | The connected branch does not exist (or the token cannot see the repository) |
