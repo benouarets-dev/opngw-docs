@@ -115,6 +115,28 @@ fails inside the sandbox, as without gVisor. Two differences:
 - On the host, a component under gVisor takes two to three process IDs per process, plus
   gVisor's own threads (more on hosts with more CPUs). The runner sets the host's limit itself.
 
+## Users on the host
+
+Runner workloads that opngw builds itself run as a fixed unprivileged user, never as root:
+
+| Workload | User and group |
+| --- | --- |
+| Isolate hosts (workerd) and class hosts | `65534:65534` (nobody) |
+| Container jobs (such as the Stream transcoder) | `65534:65534`, whatever user the job image names |
+| Browser sessions (Chromium) | `65534:65534`; the image runs as root, the session does not |
+| Your application containers | The user your image names |
+
+Container jobs mount nothing: they read input and write results over the runner's job API, and
+work in `/tmp`. A browser session writes only to `/tmp` and `/dev/shm`. A custom job or browser
+image must not expect to run as root or to own files outside `/tmp`.
+
+**Shared uid (known limit).** These workloads of every tenant run as the same host uid. If a
+process escaped its container, or gVisor, it would be that uid on the host and could reach the
+other tenants' processes running as that uid. The boundary is the container isolation: no
+capabilities, `no-new-privileges`, seccomp and, where configured, gVisor. The shared uid adds
+nothing to it. A separate uid range per tenant (user namespaces) is planned and not available
+yet.
+
 ## Update gVisor
 
 The release and the SHA-256 values are pinned in one place, `install.sh`. Maintainers renew them
