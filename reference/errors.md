@@ -37,6 +37,7 @@ A gateway answer is JSON:
 | 429 | `rate_limited` | Rate limit or quota reached | `Retry-After` |
 | 502 | `bad_gateway` | Target closed or sent an invalid answer | Application log |
 | 503 | `no_healthy_target` | All targets unhealthy or their circuit is open, or an isolate host is starting again (`Retry-After: 2`, at most 60 s) | Health check; retry after the header |
+| 503 | `isolate_host_busy` | The isolate host of the route's isolate already has 256 requests in flight (over all isolates it runs; `Retry-After: 1`) | Retry after the header; spread slow requests |
 | 503 | – | A sleeping environment did not start within 30 s; `Retry-After: 5` | [Scale to zero](../developers/applications/environments.md#scale-to-zero) |
 | 504 | `gateway_timeout` | No response head within the route's timeout | Application, route `timeout` |
 

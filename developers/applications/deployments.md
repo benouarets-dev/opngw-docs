@@ -80,8 +80,9 @@ warning for each such component, and from v0.3 such a manifest is rejected, so s
 ```
 
 Isolates of one tenant share a host per memory class (up to 128Mi, 256Mi, 512Mi); the V8 heap of
-each isolate follows its class. An isolate that reaches its heap limit stops its host, which
-restarts with reason `memory`.
+each isolate follows its class (20, 41 and 84 MiB). An isolate that reaches its heap limit stops its
+host, which restarts with reason `memory`. A host takes at most 256 requests in flight over all its
+isolates; beyond that the gateway answers `503 isolate_host_busy` with `Retry-After: 1`.
 
 ### Runner memory
 

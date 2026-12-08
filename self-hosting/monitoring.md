@@ -39,6 +39,7 @@ curl -sf http://127.0.0.1:9090/readyz
 | `opngw_connections` | Open connections |
 | `opngw_rejected_connections_total` | Connections rejected by limits |
 | `opngw_rejected_connections_per_ip_total` | Connections rejected by the per-address limit |
+| `opngw_isolate_host_refused_total` | Requests refused with `503 isolate_host_busy` by pool: their isolate host had 256 requests in flight |
 | `opngw_auth_failures_total` | Failed authentications |
 | `opngw_tls_handshake_failures_total` | Failed TLS handshakes |
 
