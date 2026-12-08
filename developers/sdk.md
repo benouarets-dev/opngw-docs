@@ -782,6 +782,31 @@ it (`CallerAuthorization`/`ParseCallerAuthorization` in Go, `caller_authorizatio
 in C#, `CallerIdentity.authorization`/`parseAuthorization` in Java). Verifying needs Node.js in
 TypeScript; isolates only sign.
 
+<a id="mutual-tls"></a>
+
+### Mutual TLS
+
+For a component with [`mtls`](applications/components.md#mutual-tls-between-components), the
+SDKs build the TLS configuration from its identity files and pick up renewed files for new
+connections (established ones stay open). The server presents the component's certificate and
+asks for (`optional`) or requires (`required`, from `OPNGW_MTLS`) a client certificate of a
+component or a gateway; `peerCaller` returns the calling component, with `OPNGW_CALLERS`
+applied, or a caller whose `isGateway` is true. The client presents the caller's certificate and
+checks the server's chain and component name.
+
+| Language | Server | Peer | Client |
+| --- | --- | --- | --- |
+| TypeScript | `mtlsServerOptions()`, `secureMtlsServer(server)` | `peerCaller(socket)` | `mtlsClientOptions("pay")`, `mtlsAgent("pay")` |
+| Go | `opngw.MTLSServerConfig()` | `opngw.PeerCaller(r.TLS)` | `opngw.MTLSClientConfig("pay")`, `opngw.MTLSHTTPClient("pay")` |
+| Python | `mtls_server_context()` | `peer_caller(ssl_object)` | `mtls_client_context("pay")` |
+| Rust (feature `mtls`) | `mtls_server_config()?` | `peer_caller(connection.peer_certificates()…)?` | `mtls_client_config("pay")?` |
+| C# | `CallerIdentity.MtlsServerOptionsCallback()` | `CallerIdentity.Peer(stream.RemoteCertificate)` | `CallerIdentity.MtlsClientOptions("pay")`, `CallerIdentity.MtlsHttpHandler("pay")` |
+| Java | `CallerIdentity.mtlsServerContext()` | `CallerIdentity.mtlsPeerCaller(session)` | `CallerIdentity.mtlsClientContext("pay")`, `CallerIdentity.mtlsHttpClient("pay")` |
+
+gRPC servers and channels take the same TLS configuration; no gRPC package is needed by the SDK.
+Node.js and Python close a connection whose client certificate is neither a component's nor a
+gateway's right after the handshake, before any data.
+
 ### The identity header
 
 `verifyIdentity` checks the signed [identity header](identity-header.md): EdDSA, the key named by

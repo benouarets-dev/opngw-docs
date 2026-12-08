@@ -43,6 +43,8 @@ replica on a runner node.
 | `scale_to_zero` | `true` / `false` | – | see [Scale to zero](environments.md#scale-to-zero) |
 | `workflow` | – | `api`, `retries`, `timeout` (`schedules`, `entry`, `events` from before still parse) | a trigger: `triggers.cron` or `api: true` |
 | `triggers` | `cron`: up to 8 expressions | same | see [Cron and workflows](workflows.md) |
+| `mtls` | `optional` or `required`: serve TLS with the component's identity | – | see [Mutual TLS](#mutual-tls-between-components) |
+| `acme` | `true`: a key for the internal ACME server | – | see [Certificates](#certificates-from-the-internal-acme-server) |
 | `callers` | who may call it: `<application>` or `<application>/<component>` | – | service bindings check the application (default: every application of the tenant, see [Bindings](../bindings.md#services)); caller tokens check the component (default: only its siblings, see [Identities](#identities-and-caller-tokens)) |
 | `isolate` | – | optional | `kind: isolate` (or a workflow run in workerd): `main`, `compatibility_date`, `compatibility_flags` |
 
@@ -79,6 +81,15 @@ Without `resources` a container gets 1 GiB of memory and one CPU core.
   browser code calls a public route or a same-origin proxy instead. Runners pass the variable from
   opngw-agent 0.1.6.
 
+- `start` replaces the image's `CMD`.
+- `OPNGW_APPLICATION`, `OPNGW_ENVIRONMENT`, `OPNGW_COMPONENT` and `OPNGW_REPLICA` are set.
+- Listen on the declared port on all interfaces of the container.
+- Readiness checks pass on any 2xx or 3xx answer and must not depend on the `Host` header; they
+  come from the runner's internal address.
+- With the host firewall an environment reaches its own components, the internet and public
+  addresses, but not other tenants, the host or private address ranges. Other applications are
+  reached only through the gateway.
+
 ### Identities and caller tokens
 
 Every component has its own identity, `spiffe://opngw/component/<application id>/<environment>/<component>`
@@ -102,14 +113,49 @@ Every component has its own identity, `spiffe://opngw/component/<application id>
 - **This is enforced by the receiving code, not by the network.** Components of one environment
   can still open connections to each other; only a component that checks `verifyCaller` refuses
   a caller. The certificates also serve for mutual TLS between components.
-- `start` replaces the image's `CMD`.
-- `OPNGW_APPLICATION`, `OPNGW_ENVIRONMENT`, `OPNGW_COMPONENT` and `OPNGW_REPLICA` are set.
-- Listen on the declared port on all interfaces of the container.
-- Readiness checks pass on any 2xx or 3xx answer and must not depend on the `Host` header; they
-  come from the runner's internal address.
-- With the host firewall an environment reaches its own components, the internet and public
-  addresses, but not other tenants, the host or private address ranges. Other applications are
-  reached only through the gateway.
+
+### Mutual TLS between components
+
+`mtls: optional | required` on a component makes it serve TLS with its identity:
+
+```yaml title="opngw.yaml"
+components:
+  pay:
+    kind: api
+    image: ghcr.io/acme/pay@sha256:…
+    port: 8080
+    mtls: required
+```
+
+- The component gets `OPNGW_MTLS`; its server opens the port with the SDK's server helper
+  ([SDK](../sdk.md#mutual-tls)). With `optional` it asks for a client certificate, with
+  `required` a handshake without one fails.
+- A client certificate is accepted only from a component of the installation (through the
+  workload CA) or from one of the gateways. `peerCaller` names the component (with
+  `OPNGW_CALLERS` applied, as for caller tokens) or says that a gateway called.
+- Siblings see `"tls": true` and an `https://` URL in `OPNGW_COMPONENTS`; the SDK's client
+  helper presents the caller's certificate and checks the component's name.
+- Public routes, readiness checks and service bindings keep working: the gateways speak TLS to
+  the component with their own client certificate and check the component's name, and the runner
+  checks readiness over TLS with the component's identity.
+- `mtls` and `acme` need a container with a port; isolates, workflows and workers with
+  `replicas: 0` are refused at validation.
+
+### Certificates from the internal ACME server
+
+Software that brings its own ACME client (Caddy, Traefik, certbot) asks with `acme: true`:
+
+- Every environment, previews included, gets its own binding key. Only components with
+  `acme: true` receive it: `OPNGW_ACME_DIRECTORY`, `OPNGW_ACME_EAB_KID` and the secret
+  `OPNGW_ACME_EAB_HMAC`. The key is never shown, not in the console, the API or the logs.
+- Orders may name only `<component>.<environment>.<application>.internal` of that environment's
+  components, so a preview can never get a certificate for a production name. Certificates come
+  from the workload CA and are valid for 30 days.
+- `POST …/environments/{environment}/acme-key/rotate` makes a new key (`"restart": true` deploys
+  the environment at once, otherwise the next deployment passes it); the previous key keeps
+  working for 24 hours. `DELETE …/environments/{environment}/acme-key` ends the key at once. Both
+  are in the audit log; certificates already issued are revoked under certificates.
+
 
 ## Workers
 
