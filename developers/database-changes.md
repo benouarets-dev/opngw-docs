@@ -1,7 +1,7 @@
 ---
 title: Database changes
 description: Change streams of SQLite and PostgreSQL resources, with the events of every insert, update and delete.
-updated: 2026-12-06
+updated: 2026-12-08
 audience: developers
 tags: [databases, sqlite, postgres, changes, events, data]
 ---
@@ -27,6 +27,10 @@ resources:
 SQLite tables are their names. Tables starting with `opngw_` or `sqlite_`, SQLite's virtual and
 shadow tables and PostgreSQL's system schemas are never captured. Every environment has its own
 stream, previews included.
+
+To push the events to browsers and apps over WebSockets, with every row checked against the
+subscriber's row-level security, add `changes.realtime`: see
+[Realtime database changes](realtime-database-changes.md).
 
 ## Events
 

@@ -1,7 +1,7 @@
 ---
 title: Manifest schema
 description: Every field of the application manifest opngw.yaml, format version 1.
-updated: 2026-12-05
+updated: 2026-12-08
 audience: developers
 tags: [reference, manifest, opngw.yaml, schema]
 ---
@@ -143,7 +143,7 @@ literal `${`.
 | `grants` | `postgres` run by opngw | `explicit`: the application role gets no rights on the owner's objects |
 | `owner` | `postgres` run by opngw | `bypass-rls`: the owner role bypasses row-level security |
 | `extensions` | `postgres` run by opngw | Extensions from the [allow-list](../developers/databases.md#extensions), e.g. `[vector, postgis, pg_trgm]` |
-| `changes` | `sqlite`, `postgres` run by opngw | `true` or `{ tables, retention }`: a [change stream](../developers/database-changes.md) of the database |
+| `changes` | `sqlite`, `postgres` run by opngw | `true` or `{ tables, retention, webhooks, realtime }`: a [change stream](../developers/database-changes.md) of the database; `realtime` pushes it to browsers ([realtime database changes](../developers/realtime-database-changes.md)) |
 | `dimensions` | `vectorize` | 1–1536; without it the first write fixes them ([vector search](../developers/vectorize.md)) |
 | `metric` | `vectorize` | `cosine` (default), `euclidean` or `dot-product` |
 | `store` | `vectorize` | The `kind: postgres` resource (run by opngw) that stores the index; default the only one |
