@@ -2,7 +2,8 @@
 // Generates reference/cli.md from `opngw --help` of the CLI (https://github.com/benouarets-dev/opngw-cli).
 // Usage: OPNGW_BIN=../opngw-cli/target/release/opngw node scripts/gen-cli-reference.mjs
 import { execFileSync } from "node:child_process"
-import { writeFileSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import os from "node:os"
 import { fileURLToPath } from "node:url"
 import path from "node:path"
 
@@ -10,8 +11,17 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const bin = process.env.OPNGW_BIN ?? "opngw"
 const today = new Date().toLocaleDateString("sv")
 
-const help = (args) => execFileSync(bin, [...args, "--help"], { encoding: "utf8" })
-const version = execFileSync(bin, ["--version"], { encoding: "utf8" }).trim()
+// The CLI shows the values of its environment variables in --help ("[env: OPNGW_TOKEN=…]"), so it
+// runs without any OPNGW_* variable and with an empty HOME: nothing of this machine (tokens, paths,
+// the signed-in installation) may end up in the public reference.
+const home = mkdtempSync(path.join(os.tmpdir(), "opngw-cli-reference-"))
+const env = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith("OPNGW_") && !name.startsWith("XDG_")),
+)
+Object.assign(env, { HOME: home, USERPROFILE: home, APPDATA: home })
+const run = (args) => execFileSync(bin, args, { encoding: "utf8", env })
+const help = (args) => run([...args, "--help"])
+const version = run(["--version"]).trim()
 
 // Global options repeat on every subcommand; print them once.
 const GLOBAL = new Set(["--url", "--token", "--tenant", "--ca-file", "--cwd", "-h, --help", "-V, --version"])
@@ -97,6 +107,20 @@ function walk(args, depth) {
   for (const c of cmds) walk([...args, c.name], depth + 1)
 }
 walk([], 1)
+
+rmSync(home, { recursive: true, force: true })
+
+// Refuse to write anything that still carries a value of this machine.
+const leaks = [
+  ...[os.homedir(), home, os.userInfo().username].filter((value) => value.length > 2),
+  ...Object.entries(process.env)
+    .filter(([name, value]) => name.startsWith("OPNGW_") && name !== "OPNGW_BIN" && value.length > 2)
+    .map(([, value]) => value),
+].filter((value) => out.includes(value))
+if (leaks.length > 0 || /\[env: [A-Z_]+=[^\]]/.test(out)) {
+  console.error("gen-cli-reference: the output contains a local value (environment, home or user); not written")
+  process.exit(1)
+}
 
 writeFileSync(path.join(root, "reference", "cli.md"), out.replace(/\n{3,}/g, "\n\n").trimEnd() + "\n")
 console.log(`reference/cli.md from ${version}`)
