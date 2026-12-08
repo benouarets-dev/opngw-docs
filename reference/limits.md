@@ -18,7 +18,7 @@ These limits are built into opngw. Some can be changed by the operator; the page
 | Replicas per component | 1–100 (isolates: 1) |
 | Container resources without `resources` | 1 GiB memory, one CPU core |
 | CPU per container | 10m–64 cores |
-| Isolate memory | 16Mi–512Mi, default 128Mi |
+| Isolate memory | 128Mi–512Mi, default 128Mi; less is raised to 128Mi with the warning `isolate_memory_raised` (rejected from v0.3) |
 | Release step | default 10 minutes, at most 1 hour |
 | Previews with branched resources (databases, buckets, sign-in) | 10 per application |
 | Database branch ready | SQLite 10 minutes, PostgreSQL 60 minutes |

@@ -49,7 +49,7 @@ A manifest is at most 256 KiB.
 | `protocol` | `api`, `application`, `worker` | `http` (default), `http2`, `grpc` or `tcp` |
 | `replicas` | all but `workflow` | 1–100, default 1; `isolate`: only 1; `worker`: 0 builds the image without starting it, for other components (`${OPNGW_IMAGE_<component>}`) |
 | `resources.cpu` | all | Cores: `"500m"`, `"0.5"`, `"2"` (10m–64) |
-| `resources.memory` | all | `"512Mi"`, `"2Gi"`; default 1 GiB; `isolate`: 16Mi–512Mi, default 128Mi |
+| `resources.memory` | all | `"512Mi"`, `"2Gi"`; default 1 GiB; `isolate`: 128Mi–512Mi, default 128Mi (less is raised to 128Mi with a [warning](../developers/applications/deployments.md#isolate-memory-raised), rejected from v0.3) |
 | `health.path` | `api`, `application`, `worker` | Readiness check path (HTTP) |
 | `health.interval`, `health.timeout` | `api`, `application`, `worker` | Defaults `10s` and `2s` |
 | `volumes[]` | all but `isolate` | `name`, absolute `path`, `size`; each path once |

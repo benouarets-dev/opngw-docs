@@ -203,7 +203,7 @@ components:
       main: index.js                   # module in /worker, default index.js
       compatibility_date: 2026-11-01   # required: a past date, as in wrangler
       compatibility_flags: [nodejs_compat]
-    resources: { memory: 128Mi }       # 16Mi–512Mi, default 128Mi
+    resources: { memory: 128Mi }       # 128Mi–512Mi, default 128Mi
     env: { GREETING: hello }
     routes:
       - { host: edge.example.com, access: { public: true } }

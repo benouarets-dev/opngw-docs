@@ -61,6 +61,28 @@ The warnings follow the current state: once the domain is verified they are gone
 deployment. `opngw deploy --wait` prints them instead of `Ready.` (`Live, but not every route is
 served:`) and adds them to `--json`; the exit code stays 0.
 
+### Isolate memory raised
+
+An `isolate` component with `resources.memory` below 128Mi runs with 128Mi, the smallest budget:
+an isolate under load needs about that much beside its share of the host. The deployment carries a
+warning for each such component, and from v0.3 such a manifest is rejected, so set 128Mi or more:
+
+```json
+{
+  "code": "isolate_memory_raised",
+  "reason": "below_minimum",
+  "directory": "",
+  "hosts": [],
+  "routes": [],
+  "entries": ["component:web"],
+  "message": "components.web.resources.memory is 64 MiB; an isolate runs with at least 128 MiB, …"
+}
+```
+
+Isolates of one tenant share a host per memory class (up to 128Mi, 256Mi, 512Mi); the V8 heap of
+each isolate follows its class. An isolate that reaches its heap limit stops its host, which
+restarts with reason `memory`.
+
 ## Build from GitHub
 
 With the single-host installation (BuildKit and registry included) opngw builds the components
