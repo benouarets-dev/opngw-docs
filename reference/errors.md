@@ -1,7 +1,7 @@
 ---
 title: Error codes
 description: Error answers of the gateway, the management API and the bindings endpoint, with what to check.
-updated: 2026-12-05
+updated: 2026-12-08
 audience: [developers, operators]
 tags: [reference, errors, troubleshooting]
 ---
@@ -89,6 +89,7 @@ Errors of the management API are JSON with a stable code and a human-readable me
 | 403 | `management_access_scope` | An application's management token was used outside the people endpoints and the profile field list of its user directory |
 | 403 | `person_required` | Management access is approved by a person, not with a token |
 | 422 | `no_manifest` | The repository has no `opngw.yaml` at the given path |
+| 422 | `reference_not_found` | The connected branch of an application's repository does not exist, or the token cannot see the repository |
 | 422 | `rule_conflict` | A firewall rule conflicts with another |
 | 429 | `too_many` | Too many attempts; try again later |
 | 500 | `internal` | Unexpected error; the control plane log has details |

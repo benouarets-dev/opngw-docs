@@ -112,6 +112,22 @@ opngw app deploy shop --environment production --wait
 Every deployment builds the components that have a `build` section (they need a Dockerfile for
 now) before it rolls them out. Without a token, connect GitHub instead; see [GitHub](../github.md).
 
+### One commit per deployment
+
+When a deployment starts, opngw resolves the connected branch to a commit once. The manifest
+(`opngw.yaml`), the OpenAPI documents of `api` components and every build read that same commit,
+so a push that lands while a deployment starts cannot mix two versions. A deployment started by a
+push deploys exactly the pushed commit, even if the branch has moved on since.
+
+The deployment keeps the commit as `commit_sha` (shown in the deployment list and details, and in
+the audit entry `application.deploy`), together with the manifest and the OpenAPI documents it
+deployed. `commit_sha` is empty for applications without a connected repository and for
+deployments made before opngw recorded commits.
+
+Repositories on other Git hosts than GitHub work too: opngw resolves the branch over Git's HTTP
+protocol (with the source's token) and builds that commit; their `opngw.yaml` is the one stored
+with the application, because opngw reads files directly only from GitHub.
+
 ## Deploy prebuilt images
 
 Build and push the images, then deploy their digests:
@@ -237,9 +253,20 @@ blocks, `502` when no container answers) count; requests that match no route do 
 ## Roll back
 
 **Deploy again** on an earlier deployment (console, mobile app) or
-`POST …/deployments/{id}/redeploy` deploys its images once more. Like every deployment it uses the
-current `opngw.yaml`: read again from the connected repository's branch, else the one stored with
-the application.
+`POST …/deployments/{id}/redeploy` rolls back to exactly what that deployment ran: its images, its
+manifest, its OpenAPI documents and its commit. The repository is not read, so a rollback works
+even when the branch has moved on or GitHub cannot be reached.
+
+To deploy the earlier images with the **current** configuration instead, send
+`{ "source": "current" }`: the manifest and OpenAPI documents are read again from the commit the
+branch points at now (else the manifest stored with the application). Before 2026-12-08 this was
+what every redeploy did.
+
+> [!IMPORTANT]
+> A rollback resets code and configuration only. Database schemas and data, bucket contents,
+> secrets and variables stay as they are: a migration that the newer version ran is not undone,
+> so the older version must still work with the newer schema. To go back in time with a
+> PostgreSQL database, [restore it to a point in time](../databases.md#backups-and-point-in-time-restore) separately.
 
 ## API
 
@@ -253,7 +280,7 @@ the application.
 | `GET /api/v1/tenants/{tenant}/applications/{id}/deployments?offset=&limit=` | History, newest first |
 | `POST /api/v1/tenants/{tenant}/applications/{id}/deployments` | `{ "environment", "images": { "<component>": "<ref@sha256:…>" } }` |
 | `GET /api/v1/tenants/{tenant}/applications/{id}/deployments/{deployment}` | Status, containers and, with a DNS binding, `dns` |
-| `POST /api/v1/tenants/{tenant}/applications/{id}/deployments/{deployment}/redeploy` | Rollback |
+| `POST /api/v1/tenants/{tenant}/applications/{id}/deployments/{deployment}/redeploy` | Rollback to the deployment's snapshot; `{ "source": "current" }` uses the current `opngw.yaml` |
 | `POST /api/v1/tenants/{tenant}/applications/{id}/deployments/{deployment}/dns-sync` | Publish a live deployment's hosts in DNS again; answers the DNS status ([Environments](environments.md#publish-the-hosts-in-dns)) |
 | `GET /api/v1/tenants/{tenant}/applications/{id}/logs?component=&environment=&tail=` | Recent container output |
 | `GET /api/v1/tenants/{tenant}/applications/{id}/logs/stream?component=&environment=` | Live container output (SSE) |
@@ -272,6 +299,8 @@ Secrets need `config:write`, deployments `config:deploy`. Audit actions:
 | `409 no_runner_capacity` | The runner has not enough memory left for the deployment or the new replica count ([Runner memory](#runner-memory)) |
 | `409 not_live` | `dns-sync`: the deployment did not succeed |
 | `409 no_dns_binding` | `dns-sync`: the environment has no DNS binding |
+| `422 reference_not_found` | The connected branch does not exist (or the token cannot see the repository) |
+| `502 repository_unreachable` | The repository could not be read (network, token) |
 
 ## Limits
 
