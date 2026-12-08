@@ -43,7 +43,7 @@ replica on a runner node.
 | `scale_to_zero` | `true` / `false` | – | see [Scale to zero](environments.md#scale-to-zero) |
 | `workflow` | – | `api`, `retries`, `timeout` (`schedules`, `entry`, `events` from before still parse) | a trigger: `triggers.cron` or `api: true` |
 | `triggers` | `cron`: up to 8 expressions | same | see [Cron and workflows](workflows.md) |
-| `callers` | applications that may bind it as a service | – | default: every application of the tenant; see [Bindings](../bindings.md#services) |
+| `callers` | who may call it: `<application>` or `<application>/<component>` | – | service bindings check the application (default: every application of the tenant, see [Bindings](../bindings.md#services)); caller tokens check the component (default: only its siblings, see [Identities](#identities-and-caller-tokens)) |
 | `isolate` | – | optional | `kind: isolate` (or a workflow run in workerd): `main`, `compatibility_date`, `compatibility_flags` |
 
 Without `resources` a container gets 1 GiB of memory and one CPU core.
@@ -78,6 +78,30 @@ Without `resources` a container gets 1 GiB of memory and one CPU core.
   target ([SDK](../sdk.md#components)). The names exist only inside the environment's network:
   browser code calls a public route or a same-origin proxy instead. Runners pass the variable from
   opngw-agent 0.1.6.
+
+### Identities and caller tokens
+
+Every component has its own identity, `spiffe://opngw/component/<application id>/<environment>/<component>`
+(opngw ADR-0162):
+
+- Containers find it in `/etc/opngw-identity` (`OPNGW_IDENTITY_DIR`): `tls.crt` (certificate
+  and workload CA), `tls.key` (its private key) and `ca.pem` (the installation's root CA).
+  Isolates get the same as the bindings `OPNGW_IDENTITY_CERT`, `OPNGW_IDENTITY_KEY` and
+  `OPNGW_IDENTITY_CA`.
+- The runner generates the key on its node; the control plane only signs it and never sees it.
+  Certificates are valid for 7 days and are renewed with a new key two days before they expire;
+  the SDKs pick up the new files by themselves. Isolate hosts restart with the new identity.
+- A component proves who it is with a caller token: the SDK signs it with the component's key for
+  one target (valid 5 minutes) and sends it as `Authorization: Opngw-Identity <token>` or in the
+  gRPC metadata `opngw-identity`. The target verifies it with `verifyCaller`
+  ([SDK](../sdk.md#caller-identity)).
+- `OPNGW_CALLERS` tells `verifyCaller` who may call, from `callers`: `<application>` admits every
+  component of that application, `<application>/<component>` one component, your own
+  application's name your siblings. Without `callers` only the siblings are admitted. Callers are
+  always matched in the receiver's environment: a preview never reaches production.
+- **This is enforced by the receiving code, not by the network.** Components of one environment
+  can still open connections to each other; only a component that checks `verifyCaller` refuses
+  a caller. The certificates also serve for mutual TLS between components.
 - `start` replaces the image's `CMD`.
 - `OPNGW_APPLICATION`, `OPNGW_ENVIRONMENT`, `OPNGW_COMPONENT` and `OPNGW_REPLICA` are set.
 - Listen on the declared port on all interfaces of the container.

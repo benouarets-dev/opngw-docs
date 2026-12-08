@@ -163,7 +163,9 @@ resources:
   instance of the target, never through a public route. The target sees `host: api` and
   `x-opngw-caller: <application id>/<environment>` (set by opngw; a caller cannot forge it).
 - Bindings never cross tenants. The target may limit its callers with
-  `components.api.callers: [shop]`; a deployment of an application not in the list is refused
+  `components.api.callers: [shop]` (or `shop/web` for one component, which the target checks with
+  [caller tokens](applications/components.md#identities-and-caller-tokens)); a deployment of an
+  application not in the list is refused
   with `422 cannot_prepare`, as is a binding to an unknown application, environment or
   component.
 - A target that is not running (or sleeping) answers `503 unavailable`; waking a sleeping

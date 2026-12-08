@@ -755,6 +755,33 @@ than the SDK knows is an error, so update the SDK.
 
 The names resolve only inside the environment's private network; browsers never see them.
 
+<a id="caller-identity"></a>
+
+### Caller identity
+
+A component signs a caller token for one target with its own
+[identity](applications/components.md#identities-and-caller-tokens) (ES256, valid 300 seconds)
+and sends it as `Authorization: Opngw-Identity <token>` or in the gRPC metadata
+`opngw-identity`. The target verifies the chain to the installation's root, the signature, that
+the token is meant for it, the lifetime (±60 s), that the token was not used before, and
+`OPNGW_CALLERS`. A refused token is an `unauthorized` error: answer it with 401 or 403. The
+audience is a sibling's name (`"pay"`) or a full SPIFFE ID.
+
+| Language | Sign | Verify |
+| --- | --- | --- |
+| TypeScript | `callerToken("pay")`; in isolates `await isolateCallerToken(env, "pay")` | `verifyCaller(token)` |
+| Go | `opngw.CallerToken("pay")` | `opngw.VerifyCaller(token)` |
+| Python | `caller_token("pay")` | `verify_caller(token)` |
+| Rust | `caller_token("pay")?` | `verify_caller(&token)?` |
+| C# | `CallerIdentity.CallerToken("pay")` | `CallerIdentity.VerifyCaller(token)` |
+| Java | `CallerIdentity.callerToken("pay")` | `CallerIdentity.verifyCaller(token)` |
+
+`callerAuthorization(token)` builds the header value and `parseCallerAuthorization(value)` reads
+it (`CallerAuthorization`/`ParseCallerAuthorization` in Go, `caller_authorization`/
+`parse_caller_authorization` in Python and Rust, `CallerIdentity.Authorization`/`ParseAuthorization`
+in C#, `CallerIdentity.authorization`/`parseAuthorization` in Java). Verifying needs Node.js in
+TypeScript; isolates only sign.
+
 ### The identity header
 
 `verifyIdentity` checks the signed [identity header](identity-header.md): EdDSA, the key named by
