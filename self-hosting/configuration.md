@@ -538,8 +538,10 @@ tenant, it reaches only public addresses, checked at every redirect, and trusts 
 web PKI. For a GitLab or Gitea inside your network, set `allow_private_repositories = true`, and
 for a certificate from your own CA put that CA's certificate (PEM, several allowed) in the file
 `repository_ca_file` names. Only repository access trusts it; the file is read at every
-resolution, so a renewed CA needs no restart. Runners build from the repository too: BuildKit must
-reach the server and trust its CA as well.
+resolution, so a renewed CA needs no restart. Builds get the CA with their job: the runner fetches
+the deployment's commit itself, trusting the CA for that fetch only, and hands BuildKit the files
+without `.git`, so neither BuildKit nor the hosts need to trust it. Runners must reach the server
+(fetches are limited to 2 GiB and 10 minutes).
 
 `dns_target` and `dns_addresses` say where the gateways are for applications that publish their
 hosts through a DNS binding (ADR-0168 §3, `environments.<env>.dns` in `opngw.yaml`). With
