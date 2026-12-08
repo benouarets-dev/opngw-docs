@@ -1,7 +1,7 @@
 ---
 title: Deployments
 description: Deploy an application environment, follow the rollout, read logs and roll back.
-updated: 2026-12-07
+updated: 2026-12-08
 audience: developers
 tags: [applications, deployments, rollback, logs]
 ---
@@ -82,6 +82,21 @@ warning for each such component, and from v0.3 such a manifest is rejected, so s
 Isolates of one tenant share a host per memory class (up to 128Mi, 256Mi, 512Mi); the V8 heap of
 each isolate follows its class. An isolate that reaches its heap limit stops its host, which
 restarts with reason `memory`.
+
+### Runner memory
+
+A deployment carries the warning `runner_memory` when its runner's memory budget (see
+[Runners](../../self-hosting/runners.md#memory-budget)) could not be checked or is tight:
+
+| `reason` | Meaning | Fix |
+| --- | --- | --- |
+| `memory_unknown` | The runner has not reported its memory (an older agent, or no report for 15 minutes); the deployment was placed without the check. | Update the runner's agent. |
+| `over_budget` | The runner is over its budget, but the deployment needs no more than the one before it, so it was placed. | Lower `resources.memory`, reduce replicas, or add a runner. |
+| `rollout_peak` | While the rollout runs old and new side by side, the runner needs more than its budget for a while. | Usually none; watch the runner, or deploy when it has more room. |
+
+A deployment that needs more than the runner has free is refused with `409 no_runner_capacity`.
+The message names what the deployment needs, what is free and the runner; `diagnostics` carries
+the numbers (`needed_bytes`, `free_bytes`, `budget_bytes`, `components`, `isolate_hosts`).
 
 ## Build from GitHub
 
@@ -253,6 +268,7 @@ Secrets need `config:write`, deployments `config:deploy`. Audit actions:
 | `422 missing_inputs` | One missing secret or variable per line |
 | `409 no_runner` | No approved runner can take the environment |
 | `409 no_isolate_runner` | The environment has isolates but no runner supports them |
+| `409 no_runner_capacity` | The runner has not enough memory left for the deployment or the new replica count ([Runner memory](#runner-memory)) |
 | `409 not_live` | `dns-sync`: the deployment did not succeed |
 | `409 no_dns_binding` | `dns-sync`: the environment has no DNS binding |
 

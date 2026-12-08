@@ -1,7 +1,7 @@
 ---
 title: Configuration
 description: The essential settings of control.toml, including the platform API, sessions, ACME, user directories, mail, email sending and routing, hosting and mobile app notifications.
-updated: 2026-12-07
+updated: 2026-12-08
 audience: operators
 tags: [configuration, control-toml, gateway-toml, settings]
 ---
@@ -513,6 +513,7 @@ pull_registry = "localhost:5000"           # runners pull from here
 backup_endpoint = "http://storage:9000"    # database backups; none without it
 storage_quota_bytes = 107374182400         # per tenant in buckets; no limit without it
 sandbox = "available"                      # gVisor policy: available, required, preferred (ADR-0169)
+memory_reserve_bytes = 1073741824         # kept free on each runner; default max(512 MiB, a tenth)
 dns_target = "gateways.example.com"        # DNS bindings publish hosts as CNAME to this name
 # dns_addresses = ["203.0.113.10", "2001:db8::10"]   # or A/AAAA, at most one per family
 

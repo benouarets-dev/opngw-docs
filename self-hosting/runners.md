@@ -1,7 +1,7 @@
 ---
 title: Runners
 description: Join runner nodes that run the containers of hosted applications, and what a runner enforces on every container.
-updated: 2026-12-04
+updated: 2026-12-08
 audience: operators
 tags: [runners, hosting, docker, nodes, isolation]
 ---
@@ -122,6 +122,35 @@ and use the same pool as `--tenant-subnets`. It needs iptables and systemd.
   ran, even while the control plane is unreachable.
 - The runner reports every container (state, published address, exit code) every 10 seconds and
   after each change. It never sends container output or variables.
+
+## Memory budget
+
+Every five minutes a runner reports the memory its workloads may use (its cgroup's limit, else
+the machine's) and how much is available. The control plane places by it (ADR-0171):
+
+- **Demand.** A container needs its `resources.memory` (1 GiB without it) per replica; a
+  sleeping container needs nothing. An isolate needs its budget (at least 128 MiB), and each
+  isolate host on the runner (one per tenant and heap class) 96 MiB on top. Deployments still in
+  progress count too.
+- **Budget.** The runner's memory minus a reserve for the system and the agent: the larger of
+  512 MiB and a tenth, or `[hosting] memory_reserve_bytes` in `control.toml`.
+- **Placement.** A new environment goes to the runner with the most room left. A deployment that
+  would take its runner over the budget is refused with `409 no_runner_capacity`; a redeploy that
+  needs no more than before is placed and only warned about (`runner_memory`, see
+  [Deployments](../developers/applications/deployments.md#runner-memory)). Raising replicas is
+  checked the same way.
+- **Unknown.** A runner that has not reported for 15 minutes, or runs an older agent, is placed
+  on without checking, with a warning.
+
+The node list (`GET /api/v1/nodes`, the console's nodes page) shows each runner's `memory`:
+`total_bytes`, `available_bytes`, `measured_at`, `reserve_bytes`, `budget_bytes`,
+`assigned_bytes`, `free_bytes`, and `stale` and `over`. The numbers are budgets, not
+measured use: a runner whose workloads stay below their limits has more room than shown.
+
+```toml title="control.toml"
+[hosting]
+memory_reserve_bytes = 2147483648   # keep 2 GiB on every runner for the system
+```
 
 ## Disk space
 
