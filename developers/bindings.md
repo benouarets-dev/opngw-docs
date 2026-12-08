@@ -174,8 +174,8 @@ resources:
   channel) to `payments:80` reaches the target over HTTP/2, trailers included, so a component
   with `protocol: grpc` or `http2` can be called across applications. A target with
   [`mtls`](applications/components.md#mutual-tls-between-components) gets it over TLS from the
-  gateway. HTTP/1.1 requests and the SDK's `fetch` stay HTTP/1.1. Each call uses its own
-  connection through the gateways.
+  gateway. HTTP/1.1 requests and the SDK's `fetch` stay HTTP/1.1. HTTP/2 calls share a few
+  connections through the gateways (up to 8 per binding); HTTP/1.1 calls open their own.
 
   ```go
   conn, err := grpc.NewClient("payments:80",
