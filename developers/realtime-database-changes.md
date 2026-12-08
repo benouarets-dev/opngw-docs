@@ -301,7 +301,7 @@ event sent:
   including events read but not yet sent. A token of another user or issuer closes every channel:
   an open socket never switches identity.
 
-**Revoke every changes token** of an environment with **Revoke tokens** in the console,
+**Revoke every changes token** of an environment with **Revoke all changes tokens** in the console,
 `opngw db changes realtime tokens revoke` or `POST …/realtime/changes/tokens/revoke`: tokens
 issued before it stop receiving events (at the latest at the next check, within a minute). **Rotating the public key** closes every open
 connection (close code `4003`); clients need the new key.
@@ -361,12 +361,12 @@ per batch of rows and set of claims, shared by many tabs of the same user).
 
 ## In the console
 
-Under an application's environment, **Database changes** shows a **Realtime** section per
-stream: its tables with their delete mode and SQLite rules, whether `anon` is allowed, the live
-number of connections and subscriptions, and the stream's realtime status. The environment's
-realtime settings show the public key and the WebSocket URL, with **Rotate key**, **Revoke
-tokens** and the open connections (paged: subject, connected since, channels, subscriptions,
-dropped events), each of which can be closed. **Apply** restarts the instances that still run without realtime,
+Under an application, **Database changes** shows per stream whether realtime is on, with its
+live connections and subscriptions, and links to the **Realtime** page. There: the environment's
+public key and WebSocket URL (with copy buttons), the token version, the limits; per stream its
+status, `anon`, and its tables with their delete mode and SQLite rules; the open connections
+(paged), each with **Disconnect**; **Rotate key** and **Revoke all changes tokens**, both asking
+first. **Apply** restarts the instances that still run without realtime,
 marked "short restart". The tables and rules are part of the manifest: change them in
 `opngw.yaml` and deploy.
 
@@ -384,9 +384,16 @@ opngw db changes realtime connections           # open connections, paged
 opngw db changes realtime kick <connection>     # close one connection (4001)
 
 # Watch a table as a subscriber would (with a directory or changes token)
-opngw db changes listen db --table todos --filter 'list_id=eq.7' --token "$TOKEN"
+opngw db changes listen db --table todos --filter 'list_id=eq.7' --access-token "$TOKEN"
+opngw db changes listen db --table todos --claims '{"sub":"u1"}'   # issues a changes token for these claims
+opngw db changes listen db --table todos --anon                     # as anon (needs anon: true)
 opngw db changes listen db --table todos --after 0000000000000042   # resume after a cursor
 ```
+
+Without `--access-token`, `--claims` or `--anon`, `listen` issues a changes token with empty
+claims (ttl 600 s) through the API and renews it while it listens. The token can also come from
+`OPNGW_REALTIME_TOKEN`. Events are printed to stdout as JSON lines, notices to stderr; a close
+code ends the command with a non-zero exit code.
 
 See the [CLI reference](../reference/cli.md) for every option.
 
