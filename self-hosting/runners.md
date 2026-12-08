@@ -123,6 +123,22 @@ and use the same pool as `--tenant-subnets`. It needs iptables and systemd.
 - The runner reports every container (state, published address, exit code) every 10 seconds and
   after each change. It never sends container output or variables.
 
+## Disk space
+
+- Every pass the runner checks the free space of its state directory and of the container
+  engine's data. Under 5 % free, or under 1 GiB, is a runner error.
+- Every five minutes it measures its file systems and the space each volume uses. The node list
+  (`GET /api/v1/nodes`, the console's nodes page) shows the last measurement, with the largest
+  volumes first.
+- A runner that becomes low on space is a platform event (`runner.disk_low` in the audit log;
+  `runner.disk_recovered` once it has room again). With a mail server configured, the platform
+  admins also get an e-mail.
+
+**Known limit:** the runner does not enforce a size limit per volume. One application can fill
+the file system its volumes live on, and every other volume on it with them. Until per-volume
+quotas exist, put the volumes directory on its own file system, or give each volume path a
+quota of the file system underneath, such as a ZFS dataset with a `quota` per volume path.
+
 ## Related pages
 
 - [Nodes](nodes.md)
