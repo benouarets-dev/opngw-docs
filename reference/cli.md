@@ -520,7 +520,7 @@ opngw environments [OPTIONS]
 
 ## opngw deployments
 
-Deployments of the linked application: one with its builds, containers and DNS status, and the DNS sync of a live one (opngw ADR-0168 §3)
+Deployments of the linked application: the list with their commits, one with its builds, containers and DNS status, a redeployment or rollback, and the DNS sync of a live one (opngw ADR-0168 §3)
 
 ```text
 opngw deployments [OPTIONS] <COMMAND>
@@ -528,8 +528,25 @@ opngw deployments [OPTIONS] <COMMAND>
 
 | Command | Description |
 | --- | --- |
+| `opngw deployments list` | The deployments of the application, newest first: environment, status, commit and when |
 | `opngw deployments show` | One deployment: status, images, builds, containers and the DNS status of its hosts |
 | `opngw deployments dns-sync` | Publish a live deployment's hosts in DNS again through its environment's DNS binding and print the DNS status; provider failures of the automatic sync are retried this way |
+| `opngw deployments redeploy` | Deploy an earlier deployment again. Without `--current` it is a rollback to exactly what it deployed: its images, `opngw.yaml`, OpenAPI documents and commit. Databases, data, secrets and variables stay as they are. Asks first unless `--yes` |
+
+### opngw deployments list
+
+The deployments of the application, newest first: environment, status, commit and when
+
+```text
+opngw deployments list [OPTIONS]
+```
+
+| Option | Description |
+| --- | --- |
+| `--app <APP>` | Application name or id instead of the link |
+| `--page <PAGE>` | Page to show, from 1 [default: 1] |
+| `--per-page <PER_PAGE>` | Deployments per page (1–200) [default: 20] |
+| `--json` | The API's answer as JSON |
 
 ### opngw deployments show
 
@@ -564,6 +581,25 @@ opngw deployments dns-sync [OPTIONS] <ID>
 | --- | --- |
 | `--app <APP>` | Application name or id instead of the link |
 | `--json` | The API's answer as JSON |
+
+### opngw deployments redeploy
+
+Deploy an earlier deployment again. Without `--current` it is a rollback to exactly what it deployed: its images, `opngw.yaml`, OpenAPI documents and commit. Databases, data, secrets and variables stay as they are. Asks first unless `--yes`
+
+```text
+opngw deployments redeploy [OPTIONS] <ID>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<ID>` | Deployment id |
+
+| Option | Description |
+| --- | --- |
+| `--current` | Keep the earlier images but use the current `opngw.yaml` (read again from the connected repository) |
+| `-y, --yes` | Do not ask (needed without a terminal) |
+| `--app <APP>` | Application name or id instead of the link |
+| `--json` | The new deployment as JSON |
 
 ## opngw env
 

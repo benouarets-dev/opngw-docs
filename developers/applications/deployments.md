@@ -254,15 +254,27 @@ blocks, `502` when no container answers) count; requests that match no route do 
 
 ## Roll back
 
-**Deploy again** on an earlier deployment (console, mobile app) or
-`POST …/deployments/{id}/redeploy` rolls back to exactly what that deployment ran: its images, its
-manifest, its OpenAPI documents and its commit. The repository is not read, so a rollback works
-even when the branch has moved on or GitHub cannot be reached.
+**Roll back** on an earlier deployment (console: Applications → Deployments),
+`opngw deployments redeploy <id>` or `POST …/deployments/{id}/redeploy` rolls back to exactly what
+that deployment ran: its images, its manifest, its OpenAPI documents and its commit. The
+repository is not read, so a rollback works even when the branch has moved on or GitHub cannot be
+reached.
 
-To deploy the earlier images with the **current** configuration instead, send
+To deploy the earlier images with the **current** configuration instead, use **Deploy again with
+the current opngw.yaml** in the console, `opngw deployments redeploy <id> --current`, or send
 `{ "source": "current" }`: the manifest and OpenAPI documents are read again from the commit the
 branch points at now (else the manifest stored with the application). Before 2026-12-08 this was
 what every redeploy did.
+
+```sh
+opngw deployments list                     # ID, environment, status, commit; --page 2 for more
+opngw deployments redeploy 8f3c… --yes     # roll back without asking
+opngw deployments redeploy 8f3c… --current # earlier images, current opngw.yaml
+```
+
+The console shows each deployment's commit with seven characters, linked to the commit page for
+repositories on github.com. Both the console and the command line tool say what a rollback resets
+before it starts; without a terminal the command line tool needs `--yes`.
 
 > [!IMPORTANT]
 > A rollback resets code and configuration only. Database schemas and data, bucket contents,
