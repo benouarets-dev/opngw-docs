@@ -789,7 +789,7 @@ opngw storage revoke-signed [OPTIONS] <BUCKET>
 
 ## opngw db
 
-Databases: SQLite read replicas by region, advisors and PostgreSQL query logs (opngw ADR-0125), the structure and table editor (indexes, foreign keys, row level security, policies; ADR-0126) and manual branches (ADR-0120)
+Databases: SQLite read replicas by region, advisors and PostgreSQL query logs (opngw ADR-0125), the structure and table editor (indexes, foreign keys, row level security, policies; ADR-0126), manual branches (ADR-0120) and realtime changes (ADR-0170)
 
 ```text
 opngw db [OPTIONS] <COMMAND>
@@ -809,6 +809,7 @@ opngw db [OPTIONS] <COMMAND>
 | `opngw db rls` | Turn row level security of a PostgreSQL table on or off (`--force` also for its owner) |
 | `opngw db policy` | Create, change and drop row level security policies of a PostgreSQL instance |
 | `opngw db branch` | Manual branches of an application's database, without a preview |
+| `opngw db changes` | Change streams of an application environment (opngw ADR-0128): realtime changes pushed to browsers (ADR-0170) and a debugging listener |
 | `opngw db regions` | The regions of the database nodes (for `replication --regions`) |
 
 ### opngw db ls
@@ -1259,6 +1260,194 @@ opngw db branch rm [OPTIONS] <DATABASE> <NAME>
 | Option | Description |
 | --- | --- |
 | `--postgres` |  |
+
+### opngw db changes
+
+Change streams of an application environment (opngw ADR-0128): realtime changes pushed to browsers (ADR-0170) and a debugging listener
+
+```text
+opngw db changes [OPTIONS] <COMMAND>
+```
+
+| Command | Description |
+| --- | --- |
+| `opngw db changes realtime` | Realtime changes pushed to browsers (opngw ADR-0170): public key, limits, tokens and open connections of an environment |
+| `opngw db changes listen` | Subscribe to a database's changes like a browser would and print each event as one JSON line, for debugging (row-level security applies to the token's claims). Without `--access-token` an operator gets a changes token issued through the API (10 minutes, renewed while listening; claims from `--claims`, default `{}`, the `anon` role). Ctrl-C ends it |
+
+#### opngw db changes realtime
+
+Realtime changes pushed to browsers (opngw ADR-0170): public key, limits, tokens and open connections of an environment
+
+```text
+opngw db changes realtime [OPTIONS] <COMMAND>
+```
+
+| Command | Description |
+| --- | --- |
+| `opngw db changes realtime show` | The environment's public key, token version, limits and WebSocket URL, and per database the realtime status with its connections and subscriptions |
+| `opngw db changes realtime key` | The environment's public key |
+| `opngw db changes realtime tokens` | Changes tokens of the environment |
+| `opngw db changes realtime connections` | Open WebSocket connections of the environment on this control plane, oldest first |
+| `opngw db changes realtime kick` | Close an open connection (`system kicked`, then close 4001). The client may connect again; revoke its tokens to keep it out |
+| `opngw db changes realtime apply` | Turn realtime on now instead of at the next deployment: the database instances whose stream enables `changes.realtime` restart briefly (short restart). Asks first unless `--yes` |
+
+#### opngw db changes realtime show
+
+The environment's public key, token version, limits and WebSocket URL, and per database the realtime status with its connections and subscriptions
+
+```text
+opngw db changes realtime show [OPTIONS]
+```
+
+| Option | Description |
+| --- | --- |
+| `--app <APP>` | Application name or id instead of the link |
+| `-e, --env <ENVIRONMENT>` | Environment from the manifest (default: its first) [alias: --environment] |
+| `--json` | The API's answers as JSON |
+
+#### opngw db changes realtime key
+
+The environment's public key
+
+```text
+opngw db changes realtime key [OPTIONS] <COMMAND>
+```
+
+| Command | Description |
+| --- | --- |
+| `opngw db changes realtime key rotate` | Replace the public key: clients need the new one, open connections with the old one are closed. Changes tokens stay valid. Asks first unless `--yes` |
+
+#### opngw db changes realtime key rotate
+
+Replace the public key: clients need the new one, open connections with the old one are closed. Changes tokens stay valid. Asks first unless `--yes`
+
+```text
+opngw db changes realtime key rotate [OPTIONS]
+```
+
+| Option | Description |
+| --- | --- |
+| `--app <APP>` | Application name or id instead of the link |
+| `-e, --env <ENVIRONMENT>` | Environment from the manifest (default: its first) [alias: --environment] |
+| `-y, --yes` | Do not ask (needed without a terminal) |
+| `--json` | The API's answer as JSON |
+
+#### opngw db changes realtime tokens
+
+Changes tokens of the environment
+
+```text
+opngw db changes realtime tokens [OPTIONS] <COMMAND>
+```
+
+| Command | Description |
+| --- | --- |
+| `opngw db changes realtime tokens create` | Issue a changes token with the claims the subscriber's checks run with, for tools and debugging; prints it once (nothing keeps it) |
+| `opngw db changes realtime tokens revoke` | Revoke every changes token issued so far (raises the token version); connections with one are closed. Asks first unless `--yes` |
+
+#### opngw db changes realtime tokens create
+
+Issue a changes token with the claims the subscriber's checks run with, for tools and debugging; prints it once (nothing keeps it)
+
+```text
+opngw db changes realtime tokens create [OPTIONS] --claims <CLAIMS>
+```
+
+| Option | Description |
+| --- | --- |
+| `--claims <CLAIMS>` | The claims as a JSON object, e.g. `{"sub":"u1","role":"authenticated"}`; `{}` is the `anon` role |
+| `--ttl <TTL>` | Lifetime in seconds, 10 to 3600 (default 600) |
+| `--app <APP>` | Application name or id instead of the link |
+| `-e, --env <ENVIRONMENT>` | Environment from the manifest (default: its first) [alias: --environment] |
+| `--json` | `{token, expires_at, public_key}` as JSON instead of the bare token |
+
+#### opngw db changes realtime tokens revoke
+
+Revoke every changes token issued so far (raises the token version); connections with one are closed. Asks first unless `--yes`
+
+```text
+opngw db changes realtime tokens revoke [OPTIONS]
+```
+
+| Option | Description |
+| --- | --- |
+| `--app <APP>` | Application name or id instead of the link |
+| `-e, --env <ENVIRONMENT>` | Environment from the manifest (default: its first) [alias: --environment] |
+| `-y, --yes` | Do not ask (needed without a terminal) |
+| `--json` | The API's answer as JSON |
+
+#### opngw db changes realtime connections
+
+Open WebSocket connections of the environment on this control plane, oldest first
+
+```text
+opngw db changes realtime connections [OPTIONS]
+```
+
+| Option | Description |
+| --- | --- |
+| `--app <APP>` | Application name or id instead of the link |
+| `-e, --env <ENVIRONMENT>` | Environment from the manifest (default: its first) [alias: --environment] |
+| `--limit <LIMIT>` | Connections per page (1–100) [default: 50] |
+| `--cursor <CURSOR>` | The cursor a previous page printed |
+| `--json` | The API's answer as JSON |
+
+#### opngw db changes realtime kick
+
+Close an open connection (`system kicked`, then close 4001). The client may connect again; revoke its tokens to keep it out
+
+```text
+opngw db changes realtime kick [OPTIONS] <CONNECTION>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<CONNECTION>` | Connection id (`opngw db changes realtime connections`) |
+
+| Option | Description |
+| --- | --- |
+| `--app <APP>` | Application name or id instead of the link |
+| `-e, --env <ENVIRONMENT>` | Environment from the manifest (default: its first) [alias: --environment] |
+
+#### opngw db changes realtime apply
+
+Turn realtime on now instead of at the next deployment: the database instances whose stream enables `changes.realtime` restart briefly (short restart). Asks first unless `--yes`
+
+```text
+opngw db changes realtime apply [OPTIONS]
+```
+
+| Option | Description |
+| --- | --- |
+| `--app <APP>` | Application name or id instead of the link |
+| `-e, --env <ENVIRONMENT>` | Environment from the manifest (default: its first) [alias: --environment] |
+| `-y, --yes` | Do not ask (needed without a terminal) |
+| `--json` | The API's answer as JSON |
+
+#### opngw db changes listen
+
+Subscribe to a database's changes like a browser would and print each event as one JSON line, for debugging (row-level security applies to the token's claims). Without `--access-token` an operator gets a changes token issued through the API (10 minutes, renewed while listening; claims from `--claims`, default `{}`, the `anon` role). Ctrl-C ends it
+
+```text
+opngw db changes listen [OPTIONS] --table <TABLES> <DATABASE>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DATABASE>` | The database resource as `opngw.yaml` names it |
+
+| Option | Description |
+| --- | --- |
+| `--table <TABLES>` | Table to subscribe to; repeat for several |
+| `--schema <SCHEMA>` | Schema of the tables [default: public] |
+| `--event <EVENT>` | `INSERT`, `UPDATE`, `DELETE` or `*` [default: *] [possible values: *, INSERT, UPDATE, DELETE, insert, update, delete] |
+| `--filter <FILTER>` | A filter as `column=op.value` (`eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `in.(a,b)`), for every table |
+| `--after <AFTER>` | Resume after this cursor (an event's `cursor`): replays what followed, then live |
+| `--access-token <ACCESS_TOKEN>` | A directory access token or a changes token to subscribe with (the WebSocket's `access_token`). Default: a changes token issued through the API for an operator (env `OPNGW_REALTIME_TOKEN`) |
+| `--claims <CLAIMS>` | Claims of the issued changes token as a JSON object (default `{}`, the `anon` role) |
+| `--anon` | Subscribe without a token (only where the database allows `anon`) |
+| `--app <APP>` | Application name or id instead of the link |
+| `-e, --env <ENVIRONMENT>` | Environment from the manifest (default: its first) [alias: --environment] |
 
 ### opngw db regions
 
