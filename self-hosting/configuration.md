@@ -516,6 +516,8 @@ sandbox = "available"                      # gVisor policy: available, required,
 memory_reserve_bytes = 1073741824         # kept free on each runner; default max(512 MiB, a tenth)
 dns_target = "gateways.example.com"        # DNS bindings publish hosts as CNAME to this name
 # dns_addresses = ["203.0.113.10", "2001:db8::10"]   # or A/AAAA, at most one per family
+# allow_private_repositories = true        # Git hosts outside GitHub on private addresses (own GitLab, Gitea, labs)
+# repository_ca_file = "/etc/opngw/repository-ca.pem"  # extra CAs for those hosts only, besides the web PKI
 
 [hosting.bindings]                         # data services only inside the installation (ADR-0083)
 address = "gateway:7443"                   # the gateways' bindings listener
@@ -527,6 +529,17 @@ upstream = ["storage:9000"]                # storage nodes as the gateways reach
 domain = "pub.example.com"                 # managed URLs https://<bucket id>.pub.example.com; none without it
 rate_limit_per_minute = 1200               # per client address on managed URLs
 ```
+
+### Your own Git server
+
+The control plane resolves the branch of a repository outside GitHub itself, once per deployment
+(see [Deployments](../developers/applications/deployments.md)). Because the URL comes from a
+tenant, it reaches only public addresses, checked at every redirect, and trusts only the public
+web PKI. For a GitLab or Gitea inside your network, set `allow_private_repositories = true`, and
+for a certificate from your own CA put that CA's certificate (PEM, several allowed) in the file
+`repository_ca_file` names. Only repository access trusts it; the file is read at every
+resolution, so a renewed CA needs no restart. Runners build from the repository too: BuildKit must
+reach the server and trust its CA as well.
 
 `dns_target` and `dns_addresses` say where the gateways are for applications that publish their
 hosts through a DNS binding (ADR-0168 §3, `environments.<env>.dns` in `opngw.yaml`). With
