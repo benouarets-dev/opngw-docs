@@ -105,6 +105,16 @@ Tested with gVisor 20261130.0:
 
 Workloads that make many system calls or do a lot of I/O run noticeably slower under gVisor.
 
+**Process limits.** A component's process limit means the same under gVisor: a fork beyond it
+fails inside the sandbox, as without gVisor. Two differences:
+
+- Inside the sandbox the limit is per user (`ulimit -u`), and `/sys/fs/cgroup/pids/pids.max`
+  reads `max`. A component that runs processes as several users can pass its limit. The
+  sandbox's own limit on the host then ends the whole component, which restarts by its policy.
+  That limit is up to three times the component's, plus a share for gVisor.
+- On the host, a component under gVisor takes two to three process IDs per process, plus
+  gVisor's own threads (more on hosts with more CPUs). The runner sets the host's limit itself.
+
 ## Update gVisor
 
 The release and the SHA-256 values are pinned in one place, `install.sh`. Maintainers renew them
