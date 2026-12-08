@@ -1,7 +1,7 @@
 ---
 title: The opngw CLI
 description: Install the opngw command line tool, sign in through the browser, and work with tenants, applications, secrets and logs.
-updated: 2026-12-07
+updated: 2026-12-08
 audience: developers
 tags: [cli, login, deploy, pipelines]
 ---
@@ -98,6 +98,34 @@ opngw logout
 
 A login cannot create management tokens, passkeys or recovery codes, list or end sessions,
 export or delete the account, or approve other logins: those stay with the console.
+
+## Sign in as platform administrator
+
+Platform administrators sign in to the platform console separately:
+
+```sh
+opngw login --platform --server https://<platform-console>
+opngw whoami --platform
+opngw logout --platform
+```
+
+The command prints a code but no link that carries it. Open the platform console's `/device`
+page and type the code there. The page shows which device asks: its host name, its address and
+when it asked. Approve only a request you just started yourself. Approving needs a confirmation
+in the opngw app, so connect the app to your account first (platform console › Settings).
+
+The platform login:
+
+- is kept apart from your tenant login, in `platform` of `config.json`;
+- ends after an hour without use and eight hours after it began. There is no refresh: log in
+  again;
+- ends at once when you lose the platform administrator role;
+- cannot manage platform administrators, your credentials or other logins;
+- is listed under Settings › Command line logins in the platform console, where you can revoke
+  it.
+
+Platform commands (`opngw platform …`) use only this login, never `OPNGW_TOKEN`: management
+tokens have no platform access.
 
 ## Who am I, which tenant?
 

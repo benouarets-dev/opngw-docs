@@ -38,6 +38,7 @@ opngw login [OPTIONS]
 | --- | --- |
 | `--server <SERVER>` | Address of the console (remembered); default: the managed service, `https://app.opngw.com`. Self-hosted installations pass their console, e.g. `https://console.example.com` |
 | `--no-browser` | Only print the address to open |
+| `--platform` | Sign in as platform admin at the platform console (`--server`): type the code there and confirm in the opngw app. The login is kept apart from the tenant login and ends after an hour without use, eight hours at most |
 
 ## opngw logout
 
@@ -47,6 +48,10 @@ End the login and forget it
 opngw logout [OPTIONS]
 ```
 
+| Option | Description |
+| --- | --- |
+| `--platform` | End the platform login instead |
+
 ## opngw whoami
 
 Show who is signed in and the organization and tenant commands act on
@@ -54,6 +59,10 @@ Show who is signed in and the organization and tenant commands act on
 ```text
 opngw whoami [OPTIONS]
 ```
+
+| Option | Description |
+| --- | --- |
+| `--platform` | Show the platform login instead |
 
 ## opngw switch
 
@@ -1596,3 +1605,61 @@ opngw org delete [OPTIONS] <ORG>
 | --- | --- |
 | `--cascade` | Remove the organization's resources too (applications are stopped first); running it again continues a cascade that stopped midway |
 | `-y, --yes` | Do not ask to type the organization's slug (needed without a terminal) |
+
+## opngw platform
+
+The whole installation, as platform admin with `opngw login --platform`: delete tenants on a date or now, list scheduled deletions
+
+```text
+opngw platform [OPTIONS] <COMMAND>
+```
+
+| Command | Description |
+| --- | --- |
+| `opngw platform tenant` | Tenants of the whole installation |
+| `opngw platform deletions` | Scheduled and running deletions of tenants and organizations, the soonest first |
+
+### opngw platform tenant
+
+Tenants of the whole installation
+
+```text
+opngw platform tenant [OPTIONS] <COMMAND>
+```
+
+| Command | Description |
+| --- | --- |
+| `opngw platform tenant delete` | Delete a tenant on a date (`--at`), cancel that (`--cancel`), or delete it now (`--now`, confirmed by typing its name and in the opngw app) [alias: rm] |
+
+#### opngw platform tenant delete
+
+Delete a tenant on a date (`--at`), cancel that (`--cancel`), or delete it now (`--now`, confirmed by typing its name and in the opngw app)
+
+```text
+opngw platform tenant delete [OPTIONS] <TENANT>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<TENANT>` | Tenant id or `<organization>/<tenant>` (slugs) |
+
+| Option | Description |
+| --- | --- |
+| `--at <AT>` | When to delete: RFC 3339 (`2026-12-24T09:00:00Z`) or from now (`+2d`, `+36h`, `+90m`); at least an hour ahead. The owners are e-mailed |
+| `--no-suspend` | Keep the tenant running until the date (by default it is suspended until then) |
+| `--cancel` | Cancel the scheduled deletion; a suspended tenant runs again |
+| `--now` | Delete now. Needs the tenant's name (`--confirm-name` or typed) and a confirmation in the opngw app |
+| `--confirm-name <CONFIRM_NAME>` | The tenant's name, instead of typing it |
+| `-y, --yes` | Do not ask before deleting now; only together with `--confirm-name` |
+
+### opngw platform deletions
+
+Scheduled and running deletions of tenants and organizations, the soonest first
+
+```text
+opngw platform deletions [OPTIONS]
+```
+
+| Option | Description |
+| --- | --- |
+| `--json` | Print them as JSON |

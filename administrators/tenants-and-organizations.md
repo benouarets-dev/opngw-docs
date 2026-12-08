@@ -1,7 +1,7 @@
 ---
 title: Organizations and tenants
 description: How opngw separates customers and environments into organizations and tenants, and what each level owns.
-updated: 2026-12-07
+updated: 2026-12-08
 audience: administrators
 tags: [tenants, organizations, tenancy, data-regions, deletion]
 ---
@@ -224,8 +224,21 @@ it. If that instance stops halfway, another one takes over after 15 minutes and 
 | `DELETE /api/v1/platform/deletions/{id}` | Cancels. |
 
 Members read the deletion that covers them with `GET /api/v1/tenants/{tenant}/deletion` and
-`GET /api/v1/organizations/{org}/deletion-schedule`. The `opngw` CLI does not have these commands
-yet; they come with the platform-scope CLI login.
+`GET /api/v1/organizations/{org}/deletion-schedule`.
+
+**CLI** (after `opngw login --platform`, see
+[Sign in as platform administrator](../developers/cli.md#sign-in-as-platform-administrator)):
+
+```sh
+opngw platform tenant delete acme/staging --at +2d            # or RFC 3339; suspended until then
+opngw platform tenant delete acme/staging --at +2d --no-suspend
+opngw platform tenant delete acme/staging --cancel
+opngw platform tenant delete acme/staging --now               # type the name, approve in the app
+opngw platform deletions
+```
+
+`--now` shows the number to approve in the opngw app and waits until you approved or denied it.
+In scripts, `--confirm-name <tenant name> --yes` replaces the question; `--yes` alone is refused.
 
 **Audit:** the log records `tenant.delete.schedule`, `tenant.delete.cancel` and `tenant.delete`,
 or `organization.delete.schedule`, `organization.delete.cancel` and `organization.delete`.

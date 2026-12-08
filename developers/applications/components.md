@@ -156,7 +156,6 @@ Software that brings its own ACME client (Caddy, Traefik, certbot) asks with `ac
   working for 24 hours. `DELETE …/environments/{environment}/acme-key` ends the key at once. Both
   are in the audit log; certificates already issued are revoked under certificates.
 
-
 ## Workers
 
 A `worker` runs continuously without a public route: a queue consumer without a port, or, with
