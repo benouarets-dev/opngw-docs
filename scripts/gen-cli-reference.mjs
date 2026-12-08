@@ -55,7 +55,13 @@ function items(lines = []) {
   return out
 }
 
-const esc = (s) => s.replace(/\|/g, "\\|")
+// Pipes break tables; a bare `*` outside code (e.g. "[default: *]") reads as emphasis (MD037).
+const esc = (s) =>
+  s
+    .split("`")
+    .map((part, i) => (i % 2 ? part : part.replace(/\*/g, "\\*")))
+    .join("`")
+    .replace(/\|/g, "\\|")
 const code = (s) => "`" + s.replace(/`/g, "") + "`"
 const fmt = (s) => esc(s).replace(/\[env: ([A-Z_]+)=?\]/g, "(env `$1`)")
 

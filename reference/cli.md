@@ -1440,7 +1440,7 @@ opngw db changes listen [OPTIONS] --table <TABLES> <DATABASE>
 | --- | --- |
 | `--table <TABLES>` | Table to subscribe to; repeat for several |
 | `--schema <SCHEMA>` | Schema of the tables [default: public] |
-| `--event <EVENT>` | `INSERT`, `UPDATE`, `DELETE` or `*` [default: *] [possible values: *, INSERT, UPDATE, DELETE, insert, update, delete] |
+| `--event <EVENT>` | `INSERT`, `UPDATE`, `DELETE` or `*` [default: \*] [possible values: \*, INSERT, UPDATE, DELETE, insert, update, delete] |
 | `--filter <FILTER>` | A filter as `column=op.value` (`eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `in.(a,b)`), for every table |
 | `--after <AFTER>` | Resume after this cursor (an event's `cursor`): replays what followed, then live |
 | `--access-token <ACCESS_TOKEN>` | A directory access token or a changes token to subscribe with (the WebSocket's `access_token`). Default: a changes token issued through the API for an operator (env `OPNGW_REALTIME_TOKEN`) |
