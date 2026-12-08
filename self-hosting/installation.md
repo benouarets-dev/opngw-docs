@@ -145,11 +145,11 @@ Point these names at the server before you run the installer, so that certificat
 | `--sync-host <host>` | `control.<domain>` | Name or IP under which other nodes reach the sync API |
 | `--sync-bind`, `--edge-listener-bind` | `0.0.0.0:8444`, `0.0.0.0:8445` | Host addresses of the sync API and the gateway's edge listener |
 | `--region <name>` | `eu` | Region label of this host's gateway |
-| `--mail-hostname <fqdn>` | off | Receive mail for routing domains on this host: the gateway's SMTP listener on port 25 with this name, the MX target of every routing domain (see [Mail](#mail)) |
+| `--mail-hostname <fqdn>` | `mail.<domain>` | Name of this host for mail (mail is always on since 0.2.1): the gateway's SMTP listener on port 25 with this name, the MX target of every routing domain (see [Mail](#mail)) |
 | `--email-relay <host:port>` | direct delivery | Send application mail through this SMTP relay |
 | `--email-relay-tls <mode>` | `starttls` | `starttls`, `tls` or `none` (a local test relay such as Mailpit only) |
 | `--email-spf <mechanisms>` | `a:<mail hostname>` | SPF mechanisms of the sending servers in every return-path record |
-| `--smtp-bind <ip:port>` | `0.0.0.0:25` with `--mail-hostname`, else `127.0.0.1:2525` | Host address of the SMTP listener |
+| `--smtp-bind <ip:port>` | `0.0.0.0:25`, or `127.0.0.1:2525` when another program holds port 25 | Host address of the SMTP listener |
 | `--allow-registries <list>` | `localhost:5000,docker.io/library` | Image repositories the runner may pull from, comma separated; add for example `ghcr.io/acme`. opngw's PostgreSQL images of the release (`<registry>/postgres`, for `kind: postgres`) are always allowed |
 | `--install-docker` | off | Install Docker Engine on Ubuntu or Debian without asking |
 | `--build`, `--no-build` | `--no-build` | Build the images from source, or pull the published ones |
@@ -360,10 +360,14 @@ See [CLI](../developers/cli.md).
 
 ## Mail
 
-`--mail-hostname` and `--email-relay` switch on email for applications
-([sending](configuration.md#email-sending) and [routing](configuration.md#email-routing)):
-`install.sh` writes `[email]` (and `[email.routing]`) into `control.toml` and `[smtp]` into
-`gateway.toml`. For example, receiving at `mx1.example.com` and sending through a relay:
+Since 0.2.1 every installation has email for applications
+([sending](configuration.md#email-sending) and [routing](configuration.md#email-routing)), new
+ones and updated ones: `install.sh` writes `[email]` (and `[email.routing]`) into `control.toml`
+and `[smtp]` into `gateway.toml` on every run. The mail host name is `mail.<domain>` unless
+`--mail-hostname` names another; it is kept for later updates. The SMTP listener takes port 25;
+when another program of the host already holds port 25, it listens on `127.0.0.1:2525` and the
+installer warns, so an update never fails on the port. For example, receiving at
+`mx1.example.com` and sending through a relay:
 
 ```bash
 ./install.sh --domain example.com --mail-hostname mx1.example.com \
