@@ -60,10 +60,40 @@ without Vite needs a `wrangler.jsonc` (diagnostic [`cloudflare_config_ts`](#clou
 | `containers` (`class_name`, `image`, `image_build_context`, `image_vars`, `instance_type`, `max_instances`) | the Durable Object class gets `ctx.container`: one container of `image` (a registry reference, or a Dockerfile opngw builds) per object, in the environment's network, with the instance type's memory and CPU (`OPNGW_CONTAINERS`; [containers](#containers)) |
 | `pipelines` (`binding`, `pipeline`) | a hidden `kind: queue` resource `pipeline-<pipeline>` the Worker consumes itself and a hidden bucket `pipelines`: `env.<binding>.send(records)` ends up as gzip NDJSON files in the bucket ([pipelines](#pipelines)) |
 | `tail_consumers` (`service`, `environment`) | a `kind: service` resource `tail-<service>` per consumer, kept out of `env`: after each invocation the runner sends the Worker's trace events (logs, exceptions, outcome, the event) to the consumer's `tail(events, env, ctx)` ([Tail Workers](#tail-workers)) |
+| `opngw.memory` (opngw's own section, see [memory](#memory)) | `resources.memory` of the isolate and its workflow components |
 | `assets` | served by the runner: `html_handling` (its redirects answer `308`, where Cloudflare answers `307`), `not_found_handling`, `run_worker_first`, `_headers`, `_redirects` |
 | `[env.<name>]` | environment `<name>` deployed from the branch `<name>`; its `vars` override, its bindings join the top level's; its own `routes`, `triggers`, `name`, build and compatibility keys and queue consumers are not imported ([`env_key_ignored`](#env_key_ignored)) |
 
 Binding names stay as written (`env.DB`): each resource carries `binding:`.
+
+## Memory
+
+An isolate runs with 128Mi unless the project asks for more. A Workers project has no
+`opngw.yaml`, so it asks in a section of its own in the Wrangler file:
+
+```jsonc
+{
+  "name": "site",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-01",
+  "opngw": { "memory": "256Mi" },
+}
+```
+
+In `wrangler.toml`:
+
+```toml
+[opngw]
+memory = "256Mi"
+```
+
+The value is checked as `resources.memory` in a manifest: a size with a binary unit, 16Mi–512Mi
+([`invalid_config`](#invalid_config) otherwise); below 128Mi it is raised to 128Mi at deployment.
+It applies to the Worker and to its workflows. Other keys of the section are warned about
+([`unknown_key`](#unknown_key)) and ignored, and in an `[env.<name>]` section it is
+[`env_key_ignored`](#env_key_ignored): an environment cannot change the budget. Wrangler warns
+`Unexpected fields found in top-level field: "opngw"` and ignores the section, so the same file
+still deploys to Cloudflare. Cloudflare's own `limits` stays Cloudflare's.
 
 At run time the bindings follow Cloudflare's APIs, including R2 multipart uploads, RPC to a
 service binding's `WorkerEntrypoint` (values as JSON can carry them: no functions, `RpcTarget`
@@ -341,8 +371,8 @@ none; add `main` or `assets`.
 
 The file does not parse, or a required value is missing or malformed (a binding without a name,
 a Worker without `name`, neither `main` nor `assets`, an unknown `html_handling`, an address of
-`send_email` that is not `local@domain`, more than 100 addresses in one of its lists). The message
-names the value.
+`send_email` that is not `local@domain`, more than 100 addresses in one of its lists, an
+`opngw.memory` outside 16Mi–512Mi). The message names the value.
 
 <a id="missing_compatibility_date"></a>
 
