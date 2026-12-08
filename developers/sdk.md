@@ -804,8 +804,10 @@ checks the server's chain and component name.
 | Java | `CallerIdentity.mtlsServerContext()` | `CallerIdentity.mtlsPeerCaller(session)` | `CallerIdentity.mtlsClientContext("pay")`, `CallerIdentity.mtlsHttpClient("pay")` |
 
 gRPC servers and channels take the same TLS configuration; no gRPC package is needed by the SDK.
-Node.js and Python close a connection whose client certificate is neither a component's nor a
-gateway's right after the handshake, before any data.
+Client certificates must allow client authentication and server certificates server
+authentication (extended key usage), so a server-only certificate from the internal ACME server
+never passes as a caller. Node.js and Python close a connection whose client certificate is
+neither a component's nor a gateway's right after the handshake, before any data.
 
 ### The identity header
 
